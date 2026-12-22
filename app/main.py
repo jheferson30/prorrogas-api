@@ -1,0 +1,243 @@
+"""API local de prórrogas (Starlette). Arranque: python run.py"""
+from __future__ import annotations
+
+import json
+import re
+import unicodedata
+from contextlib import asynccontextmanager
+from datetime import date
+from urllib.parse import quote
+
+from pydantic import BaseModel, ValidationError
+from starlette.applications import Starlette
+from starlette.concurrency import run_in_threadpool
+from starlette.exceptions import HTTPException
+from starlette.requests import Request
+from starlette.responses import FileResponse, JSONResponse, Response
+from starlette.routing import Mount, Route
+from starlette.staticfiles import StaticFiles
+
+from . import docs
+from .alertas import armar_alertas
+from .config import BACKEND, DATABASE_URL, PREAVISO_DIAS, STATIC_DIR
+from .importar import leer_archivo
+from .repo import crear_repo
+from .schemas import DocumentoIn, PreavisoIn, SeguimientoIn, ZonaIn
+
+DOCX = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+
+
+class _Json(JSONResponse):
+    """JSON que sabe escribir fechas."""
+
+    def render(self, content) -> bytes:
+        return json.dumps(content, ensure_ascii=False, default=lambda o: o.isoformat()).encode("utf-8")
+
+
+def _errores(e: ValidationError) -> str:
+    partes = []
+    for err in e.errors():
+        campo = ".".join(str(x) for x in err["loc"])
+        msg = err["msg"].removeprefix("Value error, ")
+        partes.append(f"{campo}: {msg}" if campo else msg)
+    return "; ".join(partes)
+
+
+async def _leer(request: Request, modelo: type[BaseModel] | None, *, lista: bool = False):
+    try:
+        crudo = await request.json()
+    except Exception:
+        raise HTTPException(400, "El cuerpo debe ser JSON válido")
+    try:
+        if lista:
+            if not isinstance(crudo, list):
+                raise HTTPException(422, "Se esperaba una lista")
+            return [modelo.model_validate(x) for x in crudo]
+        return modelo.model_validate(crudo)
+    except ValidationError as e:
+        raise HTTPException(422, _errores(e))
+
+
+def _repo(request: Request):
+    return request.app.state.repo
+
+
+def _cd(nombre: str) -> str:
+    ascii_ = unicodedata.normalize("NFKD", nombre).encode("ascii", "ignore").decode() or "documento"
+    return f"attachment; filename=\"{ascii_}\"; filename*=UTF-8''{quote(nombre)}"
+
+
+# ---------------- rutas ----------------
+async def salud(request: Request):
+    repo = _repo(request)
+    await run_in_threadpool(repo.ping)
+    return _Json({"ok": True, "backend": repo.nombre, "preaviso_dias": PREAVISO_DIAS})
+
+
+async def zonas_listar(request: Request):
+    return _Json(await run_in_threadpool(_repo(request).listar_zonas))
+
+
+async def zonas_reemplazar(request: Request):
+    zonas = await _leer(request, ZonaIn, lista=True)
+    vistos, limpias = set(), []
+    for z in zonas:
+        if z.zona and z.zona.lower() not in vistos:   # sin vacías ni repetidas
+            vistos.add(z.zona.lower())
+            limpias.append(z.model_dump())
+    if not limpias:
+        raise HTTPException(422, "Debe quedar al menos una zona")
+    await run_in_threadpool(_repo(request).reemplazar_zonas, limpias)
+    return _Json(limpias)
+
+
+async def seguimiento_listar(request: Request):
+    return _Json(await run_in_threadpool(_repo(request).listar_seguimiento))
+
+
+async def seguimiento_guardar(request: Request):
+    d = await _leer(request, SeguimientoIn)
+    fila = await run_in_threadpool(
+        _repo(request).guardar_seguimiento,
+        d.cedula, d.nombre, d.zona, d.vence, d.preaviso_entregado,
+        d.cargo, d.nro_contrato, d.ingreso
+    )
+    return _Json(fila, status_code=201)
+
+
+async def seguimiento_importar(request: Request):
+    """Carga masiva de contratos: el cuerpo es el archivo (.xlsx o .csv) tal cual,
+    y el nombre va en el parámetro ?archivo= para saber cómo abrirlo."""
+    nombre = request.query_params.get("archivo", "")
+    data = await request.body()
+    if not data:
+        raise HTTPException(400, "Adjunta el archivo de la base (cuerpo vacío)")
+    filas, errores = await run_in_threadpool(leer_archivo, data, nombre)
+    if not filas:
+        detalle = "; ".join(f"fila {e['fila']}: {e['detalle']}" for e in errores[:5]) or "no encontré filas"
+        raise HTTPException(422, f"Ninguna fila se pudo importar ({detalle})")
+    repo = _repo(request)
+    await run_in_threadpool(repo.importar_seguimiento, filas)
+    registradas = {z["zona"].lower() for z in await run_in_threadpool(repo.listar_zonas)}
+    desconocidas = sorted({f.zona for f in filas if f.zona and f.zona.lower() not in registradas})
+    return _Json({"importadas": len(filas), "errores": errores, "zonas_no_registradas": desconocidas})
+
+
+async def seguimiento_preaviso(request: Request):
+    cedula = re.sub(r"\D", "", request.path_params["cedula"])
+    d = await _leer(request, PreavisoIn)
+    fila = await run_in_threadpool(_repo(request).marcar_preaviso, cedula, d.entregado)
+    if fila is None:
+        raise HTTPException(404, "Ese contrato no está en seguimiento")
+    return _Json(fila)
+
+
+async def seguimiento_borrar(request: Request):
+    cedula = re.sub(r"\D", "", request.path_params["cedula"])
+    if not await run_in_threadpool(_repo(request).borrar_seguimiento, cedula):
+        raise HTTPException(404, "Ese contrato no está en seguimiento")
+    return Response(status_code=204)
+
+
+async def alertas(request: Request):
+    try:
+        dias = int(request.query_params.get("dias", "90"))
+        hoy = date.fromisoformat(request.query_params["hoy"]) if "hoy" in request.query_params else date.today()
+    except ValueError:
+        raise HTTPException(422, "Parámetros inválidos: dias (entero) y hoy (AAAA-MM-DD)")
+    filas = await run_in_threadpool(_repo(request).listar_seguimiento)
+    return _Json(armar_alertas(filas, dias, hoy))
+
+
+async def documentos(request: Request):
+    clave = request.path_params["clave"]
+    if clave != "zip" and clave not in docs.DOCUMENTOS:
+        raise HTTPException(404, "Documento desconocido")
+    d = await _leer(request, DocumentoIn)
+    repo = _repo(request)
+
+    zona = await run_in_threadpool(repo.obtener_zona, d.zona)
+    if zona is None:
+        raise HTTPException(422, f"La zona '{d.zona}' no existe. Agrégala en Zonas y centros médicos.")
+
+    # Si no vino número de contrato en el formulario, buscarlo en seguimiento
+    num_contrato = d.num_contrato.strip()
+    seguimiento_previo = None
+    if not num_contrato or d.registrar:
+        seguimiento_previo = await run_in_threadpool(repo.obtener_seguimiento, re.sub(r"\D", "", d.cedula))
+        if not num_contrato and seguimiento_previo and seguimiento_previo.get("nro_contrato"):
+            num_contrato = str(seguimiento_previo["nro_contrato"])
+
+    valores = docs.construir_valores(
+        nombre=d.nombre, cedula=d.cedula, num_contrato=num_contrato, ciudad=d.ciudad,
+        zona=zona, meses=d.meses, fecha_contrato=d.fecha_contrato, inicio=d.inicio,
+        nuevo_vencimiento=d.nuevo_vencimiento, fecha_preaviso=d.fecha_preaviso, fecha_firma=d.fecha_firma,
+    )
+    if clave == "zip":
+        contenido, tipo, nombre = docs.generar_zip(valores, d.nombre), "application/zip", \
+            f"Prorroga - {docs.nombre_seguro(d.nombre)}.zip"
+    else:
+        contenido, tipo, nombre = docs.rellenar(clave, valores), DOCX, docs.nombre_archivo(clave, d.nombre)
+
+    if d.registrar:
+        # Preservar cargo, ingreso y calcular nuevo nro_contrato (el actual + 1)
+        cargo_previo = seguimiento_previo.get("cargo", "") if seguimiento_previo else ""
+        ingreso_previo = seguimiento_previo.get("ingreso") if seguimiento_previo else None
+        nro_prev = seguimiento_previo.get("nro_contrato") if seguimiento_previo else None
+        nuevo_nro = (nro_prev + 1) if nro_prev else None
+        await run_in_threadpool(
+            repo.guardar_seguimiento,
+            d.cedula, d.nombre, zona["zona"], d.nuevo_vencimiento, False,
+            cargo_previo, nuevo_nro, ingreso_previo
+        )
+        await run_in_threadpool(
+            lambda: repo.registrar_historial(
+                cedula=d.cedula, nombre=d.nombre, zona=zona["zona"], meses=d.meses, inicio=d.inicio,
+                nuevo_vencimiento=d.nuevo_vencimiento, fecha_preaviso=d.fecha_preaviso,
+            )
+        )
+    return Response(contenido, media_type=tipo, headers={"Content-Disposition": _cd(nombre)})
+
+
+async def inicio(request: Request):
+    return FileResponse(STATIC_DIR / "index.html")
+
+
+async def _http_error(request: Request, exc: HTTPException):
+    return _Json({"detail": exc.detail}, status_code=exc.status_code)
+
+
+async def _error_inesperado(request: Request, exc: Exception):
+    return _Json({"detail": f"Error del servidor: {type(exc).__name__}. Revisa la consola donde corre la API."},
+                 status_code=500)
+
+
+def crear_app(repo=None) -> Starlette:
+    repo = repo or crear_repo(BACKEND, DATABASE_URL)
+
+    @asynccontextmanager
+    async def lifespan(app):
+        await run_in_threadpool(repo.abrir)
+        app.state.repo = repo
+        yield
+        await run_in_threadpool(repo.cerrar)
+
+    rutas = [
+        Route("/", inicio),
+        Route("/api/salud", salud),
+        Route("/api/zonas", zonas_listar, methods=["GET"]),
+        Route("/api/zonas", zonas_reemplazar, methods=["PUT"]),
+        Route("/api/seguimiento", seguimiento_listar, methods=["GET"]),
+        Route("/api/seguimiento", seguimiento_guardar, methods=["POST"]),
+        Route("/api/seguimiento/importar", seguimiento_importar, methods=["POST"]),
+        Route("/api/seguimiento/{cedula}/preaviso", seguimiento_preaviso, methods=["PATCH"]),
+        Route("/api/seguimiento/{cedula}", seguimiento_borrar, methods=["DELETE"]),
+        Route("/api/alertas", alertas),
+        Route("/api/documentos/{clave}", documentos, methods=["POST"]),
+        Mount("/static", StaticFiles(directory=STATIC_DIR), name="static"),
+    ]
+    app = Starlette(routes=rutas, lifespan=lifespan,
+                    exception_handlers={HTTPException: _http_error, Exception: _error_inesperado})
+    app.state.repo = repo
+    return app
+

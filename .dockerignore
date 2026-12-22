@@ -1,0 +1,12 @@
+.env
+.git
+.gitignore
+.dockerignore
+.venv
+__pycache__
+*.pyc
+tests
+scripts
+README.md
+docker-compose.yml
+pytest.ini

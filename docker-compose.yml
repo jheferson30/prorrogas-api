@@ -1,0 +1,37 @@
+# Base de datos + API en contenedores:
+#   docker compose up -d --build   ->  http://127.0.0.1:8000
+services:
+  db:
+    image: postgres:16
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: prorrogas
+    # Puerto publicado en tu equipo: 15432 por defecto porque en Windows el 5432
+    # suele estar reservado u ocupado. Cámbialo con DB_PORT en el .env si lo necesitas.
+    ports:
+      - "127.0.0.1:${DB_PORT:-15432}:5432"
+    volumes:
+      - prorrogas_pg:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d prorrogas"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  api:
+    build: .
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql://postgres:postgres@db:5432/prorrogas
+      HOST: 0.0.0.0
+      PORT: "8000"
+    ports:
+      - "127.0.0.1:8000:8000"
+
+volumes:
+  prorrogas_pg:

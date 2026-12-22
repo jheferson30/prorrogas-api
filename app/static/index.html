@@ -1,0 +1,626 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Prórrogas de contrato</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600&display=swap">
+<style>
+/* Layout: formulario a la izquierda, fechas y descargas a la derecha; una columna en móvil */
+:root{
+  --bg:#f4f6f3; --surface:#ffffff; --fg:#1b2a21; --muted:#5d6b62; --line:#d9e0da;
+  --bad-soft:#fbe3e3; --accent:#1f6b3a; --accent-fg:#ffffff; --accent-soft:#e3f0e7; --warn:#8a5a00; --warn-soft:#fbf0d9; --bad:#a32828;
+  --font-body:'Inter',system-ui,-apple-system,'Segoe UI',sans-serif;
+  --font-head:'Space Grotesk','Inter',system-ui,sans-serif;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#121a15; --surface:#1a251e; --fg:#e6eee8; --muted:#9bab9f; --line:#2b3a30;
+  --accent:#5fbf82; --accent-fg:#0d1a12; --accent-soft:#223a2b; --warn:#e8bf6a; --warn-soft:#3a2f14; --bad:#ff8a8a; --bad-soft:#3d1b1b; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#121a15; --surface:#1a251e; --fg:#e6eee8; --muted:#9bab9f; --line:#2b3a30;
+  --accent:#5fbf82; --accent-fg:#0d1a12; --accent-soft:#223a2b; --warn:#e8bf6a; --warn-soft:#3a2f14; --bad:#ff8a8a; --bad-soft:#3d1b1b; color-scheme:dark}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--fg);font:14px/1.5 var(--font-body);
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:24px 48px}
+.wrap{max-width:1040px;margin:0 auto}
+header{display:flex;align-items:baseline;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:20px}
+h1{font:600 26px/1.15 var(--font-head);margin:0;letter-spacing:-.01em}
+.sub{color:var(--muted);font-size:13px}
+.grid{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:20px;align-items:start}
+@media (max-width:820px){.grid{grid-template-columns:minmax(0,1fr)}}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:18px}
+.card+.card{margin-top:16px}
+h2{font:600 13px/1 var(--font-head);text-transform:uppercase;letter-spacing:.07em;color:var(--muted);margin:0 0 14px}
+.row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+@media (max-width:520px){.row{grid-template-columns:minmax(0,1fr)}}
+.f{display:flex;flex-direction:column;gap:5px;min-width:0;margin-bottom:12px}
+.f.full{grid-column:1/-1}
+label,.lbl{font-size:12.5px;font-weight:500}
+.hint{font-size:12px;color:var(--muted)}
+input,select,textarea,button{font:inherit;color:inherit}
+input,select,textarea{width:100%;min-width:0;background:var(--bg);border:1px solid var(--line);border-radius:7px;padding:8px 10px}
+input:focus-visible,select:focus-visible,textarea:focus-visible,button:focus-visible,summary:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.up{text-transform:uppercase}
+.opt{color:var(--muted);font-weight:400}
+.btn{border:1px solid var(--line);background:var(--surface);border-radius:7px;padding:8px 12px;cursor:pointer;font-weight:500}
+.btn:hover{border-color:var(--accent)}
+.btn.primary{background:var(--accent);color:var(--accent-fg);border-color:var(--accent)}
+.btn.primary:hover{filter:brightness(1.08)}
+.btn:disabled{opacity:.45;cursor:not-allowed;filter:none}
+.btn.sm{padding:5px 9px;font-size:12.5px}
+.btn.ghost{background:transparent}
+.calc{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px}
+@media (max-width:520px){.calc{grid-template-columns:minmax(0,1fr)}}
+.docs{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:10px}
+.docs li{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 12px;border:1px solid var(--line);border-radius:8px}
+.docs b{display:block;font-weight:600}
+.docs span{font-size:12.5px;color:var(--muted)}
+.chip{display:inline-block;font-size:12px;padding:2px 8px;border-radius:99px;background:var(--accent-soft);color:var(--accent);font-weight:500}
+.center{background:var(--accent-soft);border-radius:8px;padding:10px 12px;font-size:13px;margin-top:2px}
+.center.none{background:var(--warn-soft);color:var(--warn)}
+.msg{margin-top:12px;font-size:13px;min-height:20px}
+.msg.err{color:var(--bad)} .msg.ok{color:var(--accent)} .msg.warn{color:var(--warn)}
+.actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
+.missing{font-size:12.5px;color:var(--warn);margin-top:10px}
+details{margin-top:16px}
+summary{cursor:pointer;font-weight:600;font-family:var(--font-head);padding:2px 0}
+.tw{overflow-x:auto;margin-top:12px}
+table{border-collapse:collapse;width:100%;min-width:640px}
+th{font-size:12px;text-align:left;color:var(--muted);font-weight:500;padding:0 6px 6px}
+td{padding:3px 4px;vertical-align:top}
+td input{padding:6px 8px}
+.paste{margin-top:12px}
+.paste textarea{min-height:90px;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12.5px}
+[hidden]{display:none!important}
+
+.tabs{display:flex;gap:4px;background:var(--surface);border:1px solid var(--line);border-radius:9px;padding:3px}
+.tab{border:0;background:transparent;padding:7px 14px;border-radius:7px;cursor:pointer;font-weight:500;color:var(--muted)}
+.tab:hover{color:var(--fg)}
+.tab[aria-selected="true"]{background:var(--accent);color:var(--accent-fg)}
+.badge{display:inline-block;min-width:18px;padding:0 6px;margin-left:6px;border-radius:99px;background:var(--bad);color:#fff;font-size:11.5px;line-height:18px;text-align:center;font-variant-numeric:tabular-nums}
+.badge[hidden]{display:none}
+.tiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-bottom:16px}
+@media (max-width:620px){.tiles{grid-template-columns:minmax(0,1fr)}}
+.tile{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:14px 16px;display:flex;align-items:baseline;gap:10px}
+.tile b{font:600 30px/1 var(--font-head);font-variant-numeric:tabular-nums}
+.tile span{color:var(--muted);font-size:13px}
+.tile.warn b{color:var(--warn)} .tile.bad b{color:var(--bad)}
+.bar{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:12px}
+.bar .f{margin:0;flex-direction:row;align-items:center;gap:8px}
+.bar select{width:auto}
+.list{display:flex;flex-direction:column;gap:10px}
+.al{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,2.4fr) minmax(0,1fr);gap:16px;align-items:center;background:var(--surface);border:1px solid var(--line);border-left-width:4px;border-radius:10px;padding:14px 16px}
+.al.bad{border-left-color:var(--bad)} .al.warn{border-left-color:var(--warn)} .al.ok{border-left-color:var(--accent)} .al.idle{border-left-color:var(--line)}
+@media (max-width:900px){.al{grid-template-columns:minmax(0,1fr)}}
+.al strong{display:block;overflow-wrap:anywhere}
+.dates{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+@media (max-width:560px){.dates{grid-template-columns:minmax(0,1fr)}}
+.dates .k{display:block;font-size:11.5px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted)}
+.dates b{display:block;font-weight:600}
+.dates em{font-style:normal;font-size:12.5px;color:var(--muted)}
+.dates .hot em{color:var(--warn);font-weight:600}
+.dates .late em{color:var(--bad);font-weight:600}
+.side{display:flex;flex-direction:column;gap:8px;align-items:flex-start}
+.side .btns{display:flex;gap:6px;flex-wrap:wrap}
+.chip.warn{background:var(--warn-soft);color:var(--warn)}
+.chip.bad{background:var(--bad-soft);color:var(--bad)}
+.chip.idle{background:var(--bg);color:var(--muted);border:1px solid var(--line)}
+.chk{display:flex;gap:8px;align-items:center;font-weight:400;font-size:13px;margin-top:12px}
+.chk input{width:auto}
+.side .chk{margin-top:0}
+.empty{background:var(--surface);border:1px dashed var(--line);border-radius:10px;padding:28px 20px;text-align:center;color:var(--muted)}
+.empty strong{display:block;color:var(--fg);margin-bottom:4px}
+.note{font-size:12.5px;color:var(--muted);margin:10px 0 0}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>Prórrogas de contrato</h1>
+    <div class="tabs" role="tablist">
+      <button class="tab" id="tabGen" role="tab" aria-selected="true" type="button">Generar prórroga</button>
+      <button class="tab" id="tabAlert" role="tab" aria-selected="false" type="button">Alertas<span class="badge" id="badge" hidden>0</span></button>
+    </div>
+  </header>
+  <div class="sub" style="margin:-8px 0 16px">VISE LTDA · Recursos Humanos</div>
+
+  <div class="grid" id="viewGen">
+    <div>
+      <section class="card">
+        <h2>Trabajador</h2>
+        <div class="f"><label for="nombre">Nombre completo</label>
+          <input id="nombre" class="up" autocomplete="off" placeholder="NOMBRES Y APELLIDOS"></div>
+        <div class="row">
+          <div class="f"><label for="cedula">Cédula</label>
+            <input id="cedula" inputmode="numeric" autocomplete="off" placeholder="1.000.000.000"></div>
+          <div class="f"><label for="numcontrato">Número de contrato <span class="opt">(opcional)</span></label>
+            <input id="numcontrato" autocomplete="off" placeholder="Se imprime en blanco si no lo pones"></div>
+        </div>
+      </section>
+
+      <section class="card">
+        <h2>Contrato y prórroga</h2>
+        <div class="row">
+          <div class="f"><label for="vencActual">Vence actualmente el</label>
+            <input id="vencActual" type="date"></div>
+          <div class="f"><label for="meses">Prórroga por</label>
+            <select id="meses"></select></div>
+        </div>
+        <div class="row">
+          <div class="f"><label for="fContrato">Contrato firmado el <span class="opt">(opcional)</span></label>
+            <input id="fContrato" type="date"><span class="hint">Va en el Otro sí. Si lo dejas vacío, queda en blanco para escribirlo a mano.</span></div>
+          <div class="f"><label for="ciudad">Ciudad de los documentos</label>
+            <input id="ciudad" autocomplete="off" value="Girardot"></div>
+        </div>
+        <div class="f"><label for="zona">Zona del trabajador</label>
+          <select id="zona"></select>
+          <div id="centerBox" class="center"></div>
+        </div>
+      </section>
+
+      <details class="card" id="zonasCard">
+        <summary>Zonas y centros médicos <span class="chip" id="zonaCount"></span></summary>
+        <p class="hint" style="margin:8px 0 0">Esta lista decide qué centro médico sale en el preaviso. Queda guardada en este navegador.</p>
+        <div class="tw"><table>
+          <thead><tr><th style="width:20%">Zona</th><th style="width:22%">Centro médico</th><th>Dirección</th><th style="width:20%">Horario</th><th style="width:36px"></th></tr></thead>
+          <tbody id="zonaRows"></tbody>
+        </table></div>
+        <div class="actions">
+          <button class="btn sm" id="addZona" type="button">Agregar zona</button>
+          <button class="btn sm" id="togglePaste" type="button">Importar desde Excel o CSV</button>
+          <button class="btn sm" id="exportZonas" type="button">Exportar CSV</button>
+        </div>
+        <div class="paste" id="pasteBox" hidden>
+          <p class="hint" style="margin:0 0 6px">Copia las columnas de Excel (Zona, Centro médico, Dirección, Horario) y pégalas aquí, o carga un archivo .csv.</p>
+          <textarea id="pasteArea" placeholder="Girardot&#9;AIS OCUPACIONAL&#9;CRA 8 NO. 19-32 B/GRANADA - GIRARDOT&#9;SOLICITAR CITA"></textarea>
+          <div class="actions">
+            <button class="btn sm primary" id="doImport" type="button">Reemplazar la lista</button>
+            <button class="btn sm" id="doAppend" type="button">Agregar a la lista</button>
+            <input id="csvFile" type="file" accept=".csv,.txt,text/csv" style="width:auto;border:0;background:none;padding:4px 0">
+          </div>
+        </div>
+        <div class="msg" id="zonaMsg"></div>
+      </details>
+    </div>
+
+    <div>
+      <section class="card">
+        <h2>Fechas calculadas</h2>
+        <div class="calc">
+          <div class="f"><label for="fInicio">Inicio de la prórroga</label>
+            <input id="fInicio" type="date"><span class="hint">1 día después del vencimiento</span></div>
+          <div class="f"><label for="fNuevo">Nuevo vencimiento</label>
+            <input id="fNuevo" type="date"><span class="hint">según los meses elegidos</span></div>
+          <div class="f"><label for="fPreaviso">Fecha del preaviso</label>
+            <input id="fPreaviso" type="date"></div>
+          <div class="f"><label for="diasPre">Días antes del vencimiento</label>
+            <input id="diasPre" type="number" min="1" max="120" value="35"></div>
+          <div class="f full"><label for="fFirma">Fecha de firma del Otro sí</label>
+            <input id="fFirma" type="date"><span class="hint">Por defecto, el inicio de la prórroga. Puedes cambiarla.</span></div>
+        </div>
+      </section>
+
+      <section class="card">
+        <h2>Documentos</h2>
+        <ul class="docs">
+          <li><div><b>Cláusula adicional</b><span id="sClausula">Prórroga del contrato</span></div>
+            <button class="btn sm" data-doc="renov" type="button">Descargar</button></li>
+          <li><div><b>Preaviso</b><span id="sPreaviso">Aviso de vencimiento y examen médico</span></div>
+            <button class="btn sm" data-doc="preaviso" type="button">Descargar</button></li>
+          <li><div><b>Otro sí</b><span id="sOtro">Preaviso de 25 días del trabajador</span></div>
+            <button class="btn sm" data-doc="trabajador" type="button">Descargar</button></li>
+        </ul>
+        <label class="chk"><input type="checkbox" id="registrar" checked> Registrar en Alertas al descargar</label>
+        <div class="actions">
+          <button class="btn primary" id="dlAll" type="button">Descargar los 3 (.zip)</button>
+          <button class="btn ghost" id="ejemplo" type="button">Ver con un ejemplo</button>
+          <button class="btn ghost" id="limpiar" type="button">Limpiar</button>
+        </div>
+        <div class="missing" id="missing"></div>
+        <div class="msg" id="msg" role="status"></div>
+      </section>
+    </div>
+  </div>
+  <section id="viewAlert" hidden>
+    <div class="tiles">
+      <div class="tile" id="tilePre"><b id="tPre">0</b><span>Preaviso por entregar</span></div>
+      <div class="tile" id="tileFirma"><b id="tFirma">0</b><span>Cláusulas por firmar en 15 días o menos</span></div>
+      <div class="tile" id="tileVenc"><b id="tVenc">0</b><span>Vencidos sin renovar</span></div>
+    </div>
+    <div class="bar">
+      <div class="f"><label for="horizonte">Mostrar contratos que vencen en los próximos</label>
+        <select id="horizonte"><option value="35">35 días</option><option value="60">60 días</option><option value="90" selected>90 días</option><option value="180">180 días</option><option value="365">1 año</option></select></div>
+      <span class="hint" id="masAdelante"></span>
+    </div>
+    <div class="list" id="alertList"></div>
+    <details class="card" id="addCard">
+      <summary>Agregar un contrato al seguimiento</summary>
+      <p class="hint" style="margin:8px 0 12px">Los contratos que prorrogues desde esta app se agregan solos. Usa esto para los que ya están vigentes.</p>
+      <div class="row">
+        <div class="f"><label for="aNombre">Nombre completo</label><input id="aNombre" class="up" autocomplete="off" placeholder="NOMBRES Y APELLIDOS"></div>
+        <div class="f"><label for="aCedula">Cédula</label><input id="aCedula" inputmode="numeric" autocomplete="off" placeholder="1.000.000.000"></div>
+        <div class="f"><label for="aZona">Zona</label><select id="aZona"></select></div>
+        <div class="f"><label for="aVence">Vence el</label><input id="aVence" type="date"></div>
+      </div>
+      <div class="actions" style="margin-top:0"><button class="btn primary" id="aAdd" type="button">Agregar al seguimiento</button></div>
+      <div class="msg" id="aMsg"></div>
+    </details>
+    <details class="card" id="importCard">
+      <summary>Cargar base de contratos desde Excel o CSV</summary>
+      <p class="hint" style="margin:8px 0 6px">La app acepta <b>dos formatos</b>:</p>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:12px">
+        <div style="background:var(--accent-soft);border-radius:8px;padding:10px 12px;font-size:13px">
+          <b>📋 Reporte de KactuS (automático)</b><br>
+          <span class="hint">Exporta desde KactuS → KNmContr tal como viene. La app detecta el formato sola y solo toma los contratos <b>fijos (F) con fecha de vencimiento</b>. Los indefinidos (I) y de labor (L) se omiten sin error.</span>
+        </div>
+        <div style="background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:10px 12px;font-size:13px">
+          <b>📄 CSV / Excel propio</b><br>
+          <span class="hint">Columnas en este orden:<br><b>1) Cédula &nbsp;2) Nombre &nbsp;3) Zona &nbsp;4) Vence &nbsp;5) Preaviso (opcional)</b><br>Con fila de encabezados el orden da igual.</span>
+        </div>
+      </div>
+      <p class="hint" style="margin:0 0 12px">Fecha acepta AAAA-MM-DD o DD/MM/AAAA. Si la cédula ya estaba se actualiza. Las filas con errores se reportan sin detener el resto.</p>
+      <div class="f"><label for="impFile">Archivo .xlsx o .csv</label>
+        <input id="impFile" type="file" accept=".csv,.txt,.xlsx,.xlsm"></div>
+      <div class="paste"><textarea id="impPaste" placeholder="1000000001&#9;JUAN PEREZ&#9;Girardot&#9;2027-04-28&#9;NO"></textarea>
+        <p class="hint" style="margin:6px 0 0">O copia las filas desde Excel y pégalas aquí con las mismas columnas.</p></div>
+      <div class="actions">
+        <button class="btn primary" id="impSend" type="button">Importar archivo</button>
+        <button class="btn" id="impPasteSend" type="button">Importar texto pegado</button>
+        <button class="btn ghost" id="impExport" type="button">Exportar seguimiento (CSV)</button>
+      </div>
+      <div class="msg" id="impMsg" role="status"></div>
+    </details>
+    <p class="note" id="storeNote"></p>
+  </section>
+</div>
+
+<script>
+const MESES=["Enero","Febrero","Marzo","Abril","Mayo","Junio","Julio","Agosto","Septiembre","Octubre","Noviembre","Diciembre"];
+const $=id=>document.getElementById(id);
+
+/* ---------- fechas (enteros, sin zona horaria) ---------- */
+const pad=n=>String(n).padStart(2,'0');
+const parse=s=>{const m=/^(\d{4})-(\d{2})-(\d{2})/.exec(s||'');return m?{y:+m[1],m:+m[2],d:+m[3]}:null};
+const fmt=o=>`${o.y}-${pad(o.m)}-${pad(o.d)}`;
+const dim=(y,m)=>new Date(Date.UTC(y,m,0)).getUTCDate();
+const addDays=(o,n)=>{const t=new Date(Date.UTC(o.y,o.m-1,o.d+n));return{y:t.getUTCFullYear(),m:t.getUTCMonth()+1,d:t.getUTCDate()}};
+function endOfTerm(start,n){ // inicio + n meses - 1 día; si el día no existe en el mes final, queda el último día del mes
+  let tm=start.m-1+n, y=start.y+Math.floor(tm/12), m=(tm%12)+1, last=dim(y,m);
+  if(start.d>last) return{y,m,d:last};
+  return addDays({y,m,d:start.d},-1);
+}
+const txt=o=>o?`${o.d} de ${MESES[o.m-1]} de ${o.y}`:'';
+const fmtCedula=v=>String(v).replace(/\D/g,'').replace(/\B(?=(\d{3})+(?!\d))/g,'.');
+const cleanName=s=>s.normalize('NFC').replace(/[^\p{L}\p{N} ._-]/gu,'').replace(/\s+/g,' ').trim();
+const NAMES={renov:'Clausula adicional prorroga',preaviso:'Preaviso',trabajador:'Otro si preaviso trabajador'};
+
+/* ---------- API ---------- */
+async function api(path,opts={}){
+  const r=await fetch('/api'+path,{headers:{'Content-Type':'application/json'},...opts});
+  if(!r.ok){
+    let m='Error '+r.status;
+    try{const j=await r.json();m=typeof j.detail==='string'?j.detail:JSON.stringify(j.detail)}catch(e){}
+    throw new Error(m);
+  }
+  return r.status===204?null:r.json();
+}
+function saveBlob(blob,filename){
+  const url=URL.createObjectURL(blob),a=document.createElement('a');
+  a.href=url;a.download=filename;document.body.append(a);a.click();a.remove();
+  setTimeout(()=>URL.revokeObjectURL(url),2000);
+}
+
+/* ---------- zonas ---------- */
+let zonas=[],zt=null;
+function zmsg(t,c){const m=$('zonaMsg');m.textContent=t;m.className='msg '+(c||'')}
+function saveZonas(){
+  clearTimeout(zt);
+  zt=setTimeout(async()=>{
+    try{await api('/zonas',{method:'PUT',body:JSON.stringify(zonas.filter(z=>z.zona.trim()))});zmsg('Guardado.','ok')}
+    catch(e){zmsg('No se pudo guardar: '+e.message,'err')}
+  },500);
+}
+function renderZonaSelect(){
+  const sel=$('zona'),prev=sel.value;sel.textContent='';
+  sel.add(new Option('Elige la zona…',''));
+  zonas.forEach((z,i)=>{if(z.zona)sel.add(new Option(z.zona,String(i)))});
+  if(prev&&[...sel.options].some(o=>o.value===prev))sel.value=prev;
+  else if(zonas.length===1)sel.value='0';
+  {const c=zonas.filter(z=>z.zona).length;$('zonaCount').textContent=c+(c===1?' zona':' zonas')}
+  renderAZona();renderCenter();
+}
+function renderCenter(){
+  const b=$('centerBox'),z=zonas[+$('zona').value];
+  if($('zona').value===''||!z){b.className='center none';b.textContent='Elige una zona para ver el centro médico que irá en el preaviso.';return}
+  b.className='center';b.textContent='';
+  const t=document.createElement('strong');t.textContent=z.centro||'(sin centro)';
+  b.append(t,document.createElement('br'),document.createTextNode((z.direccion||'')+(z.horario?' · '+z.horario:'')));
+}
+function renderZonaTable(){
+  const tb=$('zonaRows');tb.textContent='';
+  zonas.forEach((z,i)=>{
+    const tr=document.createElement('tr');
+    ['zona','centro','direccion','horario'].forEach(k=>{
+      const td=document.createElement('td'),inp=document.createElement('input');
+      inp.value=z[k]||'';inp.setAttribute('aria-label',k+' fila '+(i+1));
+      inp.addEventListener('input',()=>{zonas[i][k]=inp.value;saveZonas();renderZonaSelect()});
+      td.append(inp);tr.append(td);
+    });
+    const td=document.createElement('td'),del=document.createElement('button');
+    del.type='button';del.className='btn sm ghost';del.textContent='✕';del.title='Quitar zona';del.setAttribute('aria-label','Quitar zona '+(z.zona||i+1));
+    del.addEventListener('click',()=>{zonas.splice(i,1);saveZonas();renderZonaTable();renderZonaSelect()});
+    td.append(del);tr.append(td);tb.append(tr);
+  });
+}
+function parseTable(text){
+  const lines=text.replace(/\r/g,'').split('\n').filter(l=>l.trim());
+  if(!lines.length)return[];
+  const delim=lines[0].includes('\t')?'\t':(lines[0].split(';').length>lines[0].split(',').length?';':',');
+  const splitLine=l=>{ if(delim==='\t')return l.split('\t');
+    const out=[];let cur='',q=false;
+    for(let i=0;i<l.length;i++){const c=l[i];
+      if(q){if(c==='"'){if(l[i+1]==='"'){cur+='"';i++}else q=false}else cur+=c}
+      else if(c==='"')q=true; else if(c===delim){out.push(cur);cur=''} else cur+=c}
+    out.push(cur);return out};
+  let rows=lines.map(splitLine).map(r=>r.map(c=>c.trim()));
+  if(/zona|ciudad|municipio/i.test(rows[0][0])&&/centro|m[eé]dic/i.test(rows[0].slice(1).join(' ')))rows=rows.slice(1);
+  return rows.filter(r=>r[0]).map(r=>({zona:r[0]||'',centro:r[1]||'',direccion:r[2]||'',horario:r[3]||''}));
+}
+async function importRows(rows,replace){
+  if(!rows.length){zmsg('No encontré filas. Revisa que la primera columna tenga la zona.','err');return}
+  const nuevas=replace?rows:zonas.concat(rows);
+  try{
+    const guardadas=await api('/zonas',{method:'PUT',body:JSON.stringify(nuevas)});
+    zonas=guardadas;renderZonaTable();renderZonaSelect();
+    zmsg(`${rows.length} zonas ${replace?'cargadas':'agregadas'}.`,'ok');$('pasteArea').value='';
+  }catch(e){zmsg('No se pudo guardar: '+e.message,'err')}
+}
+const csvCell=s=>/[",;\n]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s;
+
+/* ---------- formulario ---------- */
+function state(){
+  const z=zonas[+$('zona').value];
+  return{
+    nombre:$('nombre').value.trim().toUpperCase(),
+    cedula:$('cedula').value.trim(),
+    num:$('numcontrato').value.trim(),
+    venc:parse($('vencActual').value),
+    meses:+$('meses').value,
+    fContrato:parse($('fContrato').value),
+    ciudad:$('ciudad').value.trim()||'Girardot',
+    zona:$('zona').value===''?null:z,
+    inicio:parse($('fInicio').value),
+    nuevo:parse($('fNuevo').value),
+    preaviso:parse($('fPreaviso').value),
+    firma:parse($('fFirma').value)
+  };
+}
+function missingList(s){
+  const m=[];
+  if(!s.nombre)m.push('nombre');if(!s.cedula)m.push('cédula');if(!s.venc)m.push('fecha de vencimiento');
+  if(!s.zona)m.push('zona');if(!s.inicio||!s.nuevo||!s.preaviso||!s.firma)m.push('fechas calculadas');
+  return m;
+}
+function payload(s){
+  return{nombre:s.nombre,cedula:s.cedula,num_contrato:s.num,ciudad:s.ciudad,zona:s.zona.zona,meses:s.meses,
+    fecha_contrato:s.fContrato?fmt(s.fContrato):null,vence_actual:fmt(s.venc),inicio:fmt(s.inicio),
+    nuevo_vencimiento:fmt(s.nuevo),fecha_preaviso:fmt(s.preaviso),fecha_firma:fmt(s.firma),registrar:$('registrar').checked};
+}
+
+/* ---------- cálculo automático de fechas ---------- */
+function recalcFromVenc(){
+  const v=parse($('vencActual').value),n=+$('meses').value;
+  if(v){const ini=addDays(v,1);$('fInicio').value=fmt(ini);$('fNuevo').value=fmt(endOfTerm(ini,n));$('fFirma').value=fmt(ini)}
+  recalcPreaviso();
+}
+function recalcFromInicio(){
+  const i=parse($('fInicio').value),n=+$('meses').value;
+  if(i){$('fNuevo').value=fmt(endOfTerm(i,n));$('fFirma').value=fmt(i)}
+  recalcPreaviso();
+}
+function recalcPreaviso(){
+  const nv=parse($('fNuevo').value),d=+$('diasPre').value||PRE_DIAS;
+  $('fPreaviso').value=nv?fmt(addDays(nv,-d)):'';
+  refresh();
+}
+function refresh(){
+  const s=state(),miss=missingList(s),ok=!miss.length;
+  document.querySelectorAll('[data-doc],#dlAll').forEach(b=>b.disabled=!ok);
+  $('missing').textContent=ok?'':'Falta: '+miss.join(', ')+'.';
+  $('sClausula').textContent=s.inicio?`Desde ${txt(s.inicio)} · ${s.meses===1?'1 mes':s.meses+' meses'}`:'Prórroga del contrato';
+  $('sPreaviso').textContent=s.preaviso?`Fechado ${txt(s.preaviso)} · vence ${txt(s.nuevo)}`:'Aviso de vencimiento y examen médico';
+  $('sOtro').textContent=s.firma?`Firma ${txt(s.firma)} · 25 días de aviso`:'Preaviso de 25 días del trabajador';
+}
+
+/* ---------- descargas ---------- */
+function msg(t,c){const m=$('msg');m.textContent=t;m.className='msg '+(c||'')}
+async function descargar(which){
+  const s=state();if(missingList(s).length)return;
+  msg('Preparando…');
+  try{
+    const r=await fetch('/api/documentos/'+which,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload(s))});
+    if(!r.ok){let m='Error '+r.status;try{const j=await r.json();if(typeof j.detail==='string')m=j.detail}catch(e){}throw new Error(m)}
+    const n=cleanName(s.nombre);
+    saveBlob(await r.blob(),which==='zip'?`Prorroga - ${n}.zip`:`${NAMES[which]} - ${n}.docx`);
+    msg($('registrar').checked?'Descargado. Quedó en Alertas con vencimiento '+txt(s.nuevo)+'.':'Descargado.','ok');
+    refreshAlertas();
+  }catch(e){msg(e.message,'err')}
+}
+
+/* ---------- alertas ---------- */
+let PRE_DIAS=35,alertData=null;
+const rel=n=>n===0?'hoy':n===1?'mañana':n===-1?'ayer':n>1?`en ${n} días`:`hace ${-n} días`;
+function showTab(which){
+  const gen=which==='gen';
+  $('viewGen').hidden=!gen;$('viewAlert').hidden=gen;
+  $('tabGen').setAttribute('aria-selected',String(gen));$('tabAlert').setAttribute('aria-selected',String(!gen));
+  if(!gen)refreshAlertas();
+}
+async function refreshAlertas(){
+  try{alertData=await api('/alertas?dias='+$('horizonte').value);renderAlerts()}
+  catch(e){$('storeNote').textContent='No se pudieron leer las alertas: '+e.message}
+}
+function el(tag,cls,text){const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e}
+function dateCell(label,iso,relText,mod){
+  const d=el('div',mod||'');d.append(el('span','k',label),el('b','',txt(parse(iso))),el('em','',relText));return d;
+}
+function renderAlerts(){
+  const list=$('alertList');list.textContent='';
+  const d=alertData;if(!d)return;
+  const r=d.resumen;
+  $('tPre').textContent=r.preaviso_por_entregar;$('tFirma').textContent=r.firmas_en_15_dias;$('tVenc').textContent=r.vencidos;
+  $('tilePre').className='tile'+(r.preaviso_por_entregar?' warn':'');$('tileVenc').className='tile'+(r.vencidos?' bad':'');
+  const urgent=r.preaviso_por_entregar+r.vencidos,b=$('badge');b.textContent=urgent;b.hidden=!urgent;
+  $('masAdelante').textContent=d.mas_adelante?`${d.mas_adelante} ${d.mas_adelante===1?'contrato vence':'contratos vencen'} más adelante`:'';
+  if(!d.items.length){
+    const e=el('div','empty');
+    if(!d.mas_adelante){e.append(el('strong','','Aún no hay contratos en seguimiento'),document.createTextNode('Cuando descargues una prórroga quedará aquí con sus fechas, o agrega uno abajo.'))}
+    else{e.append(el('strong','','Nada por atender en este periodo'),document.createTextNode('Ningún contrato vence en los próximos '+d.dias+' días.'))}
+    list.append(e);return;
+  }
+  d.items.forEach(it=>{
+    const a=el('article','al '+it.clase);
+    const who=el('div');who.append(el('strong','',it.nombre),el('span','hint','C.C. '+fmtCedula(it.cedula)+(it.zona?' · '+it.zona:'')+(it.cargo?' · '+it.cargo:'')));
+    const nroInfo = (it.nro_contrato?'Contrato N° '+it.nro_contrato:'')+(it.ingreso?' · Ingreso: '+txt(parse(it.ingreso)):'');
+    if(nroInfo){const extra=el('span','hint');extra.style.fontSize='12px';extra.textContent=nroInfo;who.append(extra)}
+    const dates=el('div','dates');
+    dates.append(
+      dateCell('Entregar preaviso',it.fecha_preaviso,rel(it.dias_preaviso),it.clase==='warn'?'hot':''),
+      dateCell('Vence',it.vence,rel(it.dias_vence),it.clase==='bad'?'late':''),
+      dateCell('Firmar cláusula',it.fecha_firma,rel(it.dias_firma),it.dias_firma<0?'late':(it.dias_firma<=7?'hot':'')));
+    const side=el('div','side');side.append(el('span','chip '+it.clase,it.estado));
+    const chk=el('label','chk'),cb=document.createElement('input');cb.type='checkbox';cb.checked=it.preaviso_entregado;
+    cb.addEventListener('change',async()=>{
+      try{await api('/seguimiento/'+it.cedula+'/preaviso',{method:'PATCH',body:JSON.stringify({entregado:cb.checked})});refreshAlertas()}
+      catch(e){cb.checked=!cb.checked;$('storeNote').textContent=e.message}});
+    chk.append(cb,document.createTextNode('Preaviso entregado'));
+    const btns=el('div','btns');
+    const prep=el('button','btn sm','Preparar prórroga');prep.type='button';prep.addEventListener('click',()=>prepararDesde(it));
+    const del=el('button','btn sm ghost','Quitar');del.type='button';
+    del.addEventListener('click',async()=>{
+      if(del.dataset.ask){try{await api('/seguimiento/'+it.cedula,{method:'DELETE'});refreshAlertas()}catch(e){del.textContent='No se pudo quitar'}}
+      else{del.dataset.ask='1';del.textContent='Confirmar';setTimeout(()=>{if(del.isConnected){delete del.dataset.ask;del.textContent='Quitar'}},3500)}});
+    btns.append(prep,del);side.append(chk,btns);
+    a.append(who,dates,side);list.append(a);
+  });
+}
+function prepararDesde(it){
+  showTab('gen');
+  $('nombre').value=it.nombre||'';$('cedula').value=fmtCedula(it.cedula||'');
+  if(it.nro_contrato)$('numcontrato').value=String(it.nro_contrato);
+  const zi=zonas.findIndex(z=>z.zona===it.zona);$('zona').value=zi>=0?String(zi):'';renderCenter();
+  $('vencActual').value=it.vence;recalcFromVenc();
+  msg('Datos cargados desde Alertas. Revisa y descarga.','ok');window.scrollTo(0,0);
+}
+async function addSeguimiento(){
+  const nombre=$('aNombre').value.trim().toUpperCase(),cedula=$('aCedula').value.trim(),v=$('aVence').value;
+  const m=$('aMsg');
+  if(!nombre||!cedula||!parse(v)){m.textContent='Completa nombre, cédula y fecha de vencimiento.';m.className='msg err';return}
+  const z=zonas[+$('aZona').value];
+  try{await api('/seguimiento',{method:'POST',body:JSON.stringify({nombre,cedula,zona:z?z.zona:'',vence:v,cargo:'',nro_contrato:null,ingreso:null})});
+    m.textContent='Agregado.';m.className='msg ok';['aNombre','aCedula','aVence'].forEach(i=>$(i).value='');refreshAlertas()}
+  catch(e){m.textContent=e.message;m.className='msg err'}
+}
+function renderAZona(){
+  const s=$('aZona');s.textContent='';s.add(new Option('Sin zona',''));
+  zonas.forEach((z,i)=>{if(z.zona)s.add(new Option(z.zona,String(i)))});
+}
+
+/* ---------- importar base de contratos ---------- */
+function imsg(t,c){const m=$('impMsg');m.textContent=t;m.className='msg '+(c||'')}
+async function subirImportar(blob,nombre){
+  imsg('Importando…');
+  try{
+    const r=await fetch('/api/seguimiento/importar?archivo='+encodeURIComponent(nombre),
+      {method:'POST',headers:{'Content-Type':'application/octet-stream'},body:blob});
+    if(!r.ok){let m='Error '+r.status;try{const j=await r.json();m=typeof j.detail==='string'?j.detail:JSON.stringify(j.detail)}catch(e){}throw new Error(m)}
+    const j=await r.json();
+    let t=`Importadas ${j.importadas} filas.`;
+    if(j.errores&&j.errores.length)t+=` ${j.errores.length} quedaron por fuera: `+
+      j.errores.slice(0,3).map(e=>`fila ${e.fila} (${e.detalle})`).join('; ')+(j.errores.length>3?'…':'');
+    if(j.zonas_no_registradas&&j.zonas_no_registradas.length)
+      t+=` Zonas que no están en la lista de Zonas y centros médicos: ${j.zonas_no_registradas.join(', ')}.`;
+    imsg(t,j.errores&&j.errores.length?'warn':'ok');
+    refreshAlertas();
+  }catch(e){imsg(e.message,'err')}
+}
+function importarArchivo(){
+  const f=$('impFile').files[0];
+  if(!f){imsg('Elige primero el archivo .xlsx o .csv.','err');return}
+  subirImportar(f,f.name);$('impFile').value='';
+}
+async function exportarSeguimiento(){
+  try{
+    const filas=await api('/seguimiento');
+    const csv='Cedula,Nombre,Cargo,Zona,N° Contrato,Ingreso,Vence,Preaviso entregado\n'+filas.map(r=>
+      [r.cedula,r.nombre,r.cargo||'',r.zona||'',r.nro_contrato||'',r.ingreso||'',r.vence,r.preaviso_entregado?'SI':'NO']
+      .map(x=>csvCell(String(x))).join(',')).join('\n');
+    saveBlob(new Blob(['\ufeff'+csv],{type:'text/csv;charset=utf-8'}),'Seguimiento contratos.csv');
+    imsg('Seguimiento exportado.','ok');
+  }catch(e){imsg(e.message,'err')}
+}
+
+/* ---------- arranque ---------- */
+async function init(){
+  for(let i=1;i<=12;i++)$('meses').add(new Option(i===1?'1 mes':i+' meses',String(i)));
+  $('meses').value='6';
+  $('nombre').addEventListener('input',e=>{const p=e.target.selectionStart;e.target.value=e.target.value.toUpperCase();e.target.setSelectionRange(p,p);refresh()});
+  $('cedula').addEventListener('input',e=>{e.target.value=fmtCedula(e.target.value);refresh()});
+  ['numcontrato','ciudad','fContrato'].forEach(id=>$(id).addEventListener('input',refresh));
+  $('vencActual').addEventListener('input',recalcFromVenc);
+  $('meses').addEventListener('change',recalcFromInicio);
+  $('fInicio').addEventListener('input',recalcFromInicio);
+  $('fNuevo').addEventListener('input',recalcPreaviso);
+  $('diasPre').addEventListener('input',recalcPreaviso);
+  ['fPreaviso','fFirma'].forEach(id=>$(id).addEventListener('input',refresh));
+  $('zona').addEventListener('change',()=>{renderCenter();refresh()});
+  $('addZona').addEventListener('click',()=>{zonas.push({zona:'',centro:'',direccion:'',horario:''});renderZonaTable();
+    const r=$('zonaRows').lastElementChild;if(r)r.querySelector('input').focus()});
+  $('togglePaste').addEventListener('click',()=>{$('pasteBox').hidden=!$('pasteBox').hidden});
+  $('doImport').addEventListener('click',()=>importRows(parseTable($('pasteArea').value),true));
+  $('doAppend').addEventListener('click',()=>importRows(parseTable($('pasteArea').value),false));
+  $('csvFile').addEventListener('change',e=>{const f=e.target.files[0];if(!f)return;
+    const r=new FileReader();r.onload=()=>{$('pasteArea').value=String(r.result);zmsg('Archivo cargado. Elige si reemplaza o agrega a la lista.','ok')};r.readAsText(f,'utf-8')});
+  $('exportZonas').addEventListener('click',()=>{
+    const csv='Zona,Centro médico,Dirección,Horario\n'+zonas.map(z=>[z.zona,z.centro,z.direccion,z.horario].map(x=>csvCell(x||'')).join(',')).join('\n');
+    saveBlob(new Blob(['\ufeff'+csv],{type:'text/csv;charset=utf-8'}),'Zonas y centros medicos.csv');zmsg('Lista exportada.','ok')});
+  document.querySelectorAll('[data-doc]').forEach(b=>b.addEventListener('click',()=>descargar(b.dataset.doc)));
+  $('dlAll').addEventListener('click',()=>descargar('zip'));
+  $('limpiar').addEventListener('click',()=>{
+    ['nombre','cedula','numcontrato','vencActual','fContrato','fInicio','fNuevo','fPreaviso','fFirma'].forEach(id=>$(id).value='');
+    $('meses').value='6';$('diasPre').value=String(PRE_DIAS);msg('');refresh()});
+  $('ejemplo').addEventListener('click',()=>{
+    $('nombre').value='NOMBRE EJEMPLO APELLIDO';$('cedula').value='1.000.000.001';
+    $('vencActual').value='2026-10-28';$('fContrato').value='2025-10-29';$('meses').value='6';
+    if(zonas.length&&$('zona').value==='')$('zona').value='0';renderCenter();recalcFromVenc();
+    msg('Son datos de ejemplo. Cámbialos antes de descargar.','warn')});
+  $('tabGen').addEventListener('click',()=>showTab('gen'));
+  $('tabAlert').addEventListener('click',()=>showTab('alert'));
+  $('horizonte').addEventListener('change',refreshAlertas);
+  $('aCedula').addEventListener('input',e=>{e.target.value=fmtCedula(e.target.value)});
+  $('aNombre').addEventListener('input',e=>{e.target.value=e.target.value.toUpperCase()});
+  $('aAdd').addEventListener('click',addSeguimiento);
+  $('impSend').addEventListener('click',importarArchivo);
+  $('impPasteSend').addEventListener('click',()=>{
+    const t=$('impPaste').value;if(!t.trim()){imsg('Pega las filas en el cuadro de texto primero.','err');return}
+    subirImportar(new Blob([t],{type:'text/plain'}),'pegado.csv');$('impPaste').value=''});
+  $('impExport').addEventListener('click',exportarSeguimiento);
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden)refreshAlertas()});
+  refresh();
+  try{
+    const s=await api('/salud');PRE_DIAS=s.preaviso_dias;$('diasPre').value=String(PRE_DIAS);
+    $('storeNote').textContent=s.backend==='postgres'
+      ?'Los datos se guardan en PostgreSQL, en este equipo.'
+      :'Modo demostración: los datos se pierden al apagar el servidor.';
+    zonas=await api('/zonas');
+  }catch(e){
+    msg('No se pudo conectar con la API: '+e.message,'err');
+  }
+  renderZonaTable();renderZonaSelect();refresh();
+  refreshAlertas();
+}
+init();
+</script>
+</body>
+</html>
