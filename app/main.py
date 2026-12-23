@@ -152,6 +152,15 @@ async def seguimiento_preaviso(request: Request):
     return _Json(fila)
 
 
+async def seguimiento_firmada(request: Request):
+    cedula = re.sub(r"\D", "", request.path_params["cedula"])
+    d = await _leer(request, PreavisoIn)   # reutiliza {entregado: bool}
+    fila = await run_in_threadpool(_repo(request).marcar_firmada, cedula, d.entregado)
+    if fila is None:
+        raise HTTPException(404, "Ese contrato no está en seguimiento")
+    return _Json(fila)
+
+
 async def seguimiento_borrar(request: Request):
     cedula = re.sub(r"\D", "", request.path_params["cedula"])
     if not await run_in_threadpool(_repo(request).borrar_seguimiento, cedula):
@@ -318,6 +327,7 @@ def crear_app(repo=None) -> Starlette:
         Route("/api/seguimiento", seguimiento_guardar, methods=["POST"]),
         Route("/api/seguimiento/importar", seguimiento_importar, methods=["POST"]),
         Route("/api/seguimiento/{cedula}/preaviso", seguimiento_preaviso, methods=["PATCH"]),
+        Route("/api/seguimiento/{cedula}/firmada", seguimiento_firmada, methods=["PATCH"]),
         Route("/api/seguimiento/{cedula}", seguimiento_borrar, methods=["DELETE"]),
         Route("/api/alertas", alertas),
         Route("/api/documentos/{clave}", documentos, methods=["POST"]),

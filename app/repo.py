@@ -79,7 +79,7 @@ class PgRepo:
         with self.pool.connection() as conn:
             return conn.execute(
                 """SELECT cedula, nombre, zona, vence, preaviso_entregado,
-                          cargo, nro_contrato, ingreso
+                          cargo, nro_contrato, ingreso, firmada
                    FROM seguimiento ORDER BY vence, nombre"""
             ).fetchall()
 
@@ -87,7 +87,7 @@ class PgRepo:
         with self.pool.connection() as conn:
             return conn.execute(
                 """SELECT cedula, nombre, zona, vence, preaviso_entregado,
-                          cargo, nro_contrato, ingreso
+                          cargo, nro_contrato, ingreso, firmada
                    FROM seguimiento WHERE cedula = %s""",
                 (cedula,),
             ).fetchone()
@@ -181,9 +181,20 @@ class PgRepo:
                 """
                 UPDATE seguimiento SET preaviso_entregado = %s, actualizado = now()
                 WHERE cedula = %s
-                RETURNING cedula, nombre, zona, vence, preaviso_entregado
+                RETURNING cedula, nombre, zona, vence, preaviso_entregado, firmada
                 """,
                 (entregado, cedula),
+            ).fetchone()
+
+    def marcar_firmada(self, cedula: str, firmada: bool) -> dict | None:
+        with self.pool.connection() as conn:
+            return conn.execute(
+                """
+                UPDATE seguimiento SET firmada = %s, actualizado = now()
+                WHERE cedula = %s
+                RETURNING cedula, nombre, zona, vence, preaviso_entregado, firmada
+                """,
+                (firmada, cedula),
             ).fetchone()
 
     def borrar_seguimiento(self, cedula: str) -> bool:
@@ -410,6 +421,13 @@ class MemoryRepo:
             if cedula not in self._seg:
                 return None
             self._seg[cedula]["preaviso_entregado"] = entregado
+            return dict(self._seg[cedula])
+
+    def marcar_firmada(self, cedula, firmada):
+        with self._lock:
+            if cedula not in self._seg:
+                return None
+            self._seg[cedula]["firmada"] = firmada
             return dict(self._seg[cedula])
 
     def borrar_seguimiento(self, cedula):

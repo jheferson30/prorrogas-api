@@ -105,6 +105,7 @@ td input{padding:6px 8px}
 .chip.warn{background:var(--warn-soft);color:var(--warn)}
 .chip.bad{background:var(--bad-soft);color:var(--bad)}
 .chip.idle{background:var(--bg);color:var(--muted);border:1px solid var(--line)}
+.chip.firmada{background:var(--accent-soft);color:var(--accent);opacity:.7}
 .chk{display:flex;gap:8px;align-items:center;font-weight:400;font-size:13px;margin-top:12px}
 .chk input{width:auto}
 .side .chk{margin-top:0}
@@ -225,6 +226,7 @@ td input{padding:6px 8px}
     </div>
   </div>
   <section id="viewAlert" hidden>
+    <div id="bannerFirmas" class="msg warn" hidden style="margin-bottom:12px;padding:10px 14px;border-radius:8px;background:var(--warn-soft);color:var(--warn);font-weight:500"></div>
     <div class="tiles">
       <div class="tile" id="tilePre"><b id="tPre">0</b><span>Preaviso por entregar</span></div>
       <div class="tile" id="tileFirma"><b id="tFirma">0</b><span>Cláusulas por firmar en 15 días o menos</span></div>
@@ -488,38 +490,75 @@ function renderAlerts(){
   $('tPre').textContent=r.preaviso_por_entregar;$('tFirma').textContent=r.firmas_en_15_dias;$('tVenc').textContent=r.vencidos;
   $('tilePre').className='tile'+(r.preaviso_por_entregar?' warn':'');$('tileVenc').className='tile'+(r.vencidos?' bad':'');
   const urgent=r.preaviso_por_entregar+r.vencidos,b=$('badge');b.textContent=urgent;b.hidden=!urgent;
+
+  // E3: banner de firmas hoy/mañana
+  const banner=$('bannerFirmas');
+  const hoyFirman=(d.firmas_hoy||[]).length, mananaFirman=(d.firmas_manana||[]).length;
+  if(hoyFirman||mananaFirman){
+    const partes=[];
+    if(hoyFirman)partes.push(`<b>${hoyFirman}</b> firma${hoyFirman>1?'n':''} hoy`);
+    if(mananaFirman)partes.push(`<b>${mananaFirman}</b> firma${mananaFirman>1?'n':''} mañana`);
+    banner.innerHTML='🖊️ '+partes.join(' · ');banner.hidden=false;
+  } else {banner.hidden=true;}
+
   $('masAdelante').textContent=d.mas_adelante?`${d.mas_adelante} ${d.mas_adelante===1?'contrato vence':'contratos vencen'} más adelante`:'';
-  if(!d.items.length){
+
+  // E1: vencidos SIEMPRE visibles arriba
+  const vencidos = d.vencidos || [];
+  if(vencidos.length){
+    const sec=el('div','');
+    const tit=el('p','hint');tit.style.cssText='margin:0 0 6px;font-weight:600;color:var(--bad)';
+    tit.textContent=`⚠️ Vencidos sin renovar (${vencidos.length}) — sin preaviso se entienden renovados por el mismo período`;
+    sec.append(tit);
+    vencidos.forEach(it=>sec.append(renderAlertItem(it)));
+    list.append(sec);
+  }
+
+  const items = d.items || [];
+  if(!items.length && !vencidos.length){
     const e=el('div','empty');
     if(!d.mas_adelante){e.append(el('strong','','Aún no hay contratos en seguimiento'),document.createTextNode('Cuando descargues una prórroga quedará aquí con sus fechas, o agrega uno abajo.'))}
     else{e.append(el('strong','','Nada por atender en este periodo'),document.createTextNode('Ningún contrato vence en los próximos '+d.dias+' días.'))}
     list.append(e);return;
   }
-  d.items.forEach(it=>{
-    const a=el('article','al '+it.clase);
-    const who=el('div');who.append(el('strong','',it.nombre),el('span','hint','C.C. '+fmtCedula(it.cedula)+(it.zona?' · '+it.zona:'')+(it.cargo?' · '+it.cargo:'')));
-    const nroInfo = (it.nro_contrato?'Contrato N° '+it.nro_contrato:'')+(it.ingreso?' · Ingreso: '+txt(parse(it.ingreso)):'');
-    if(nroInfo){const extra=el('span','hint');extra.style.fontSize='12px';extra.textContent=nroInfo;who.append(extra)}
-    const dates=el('div','dates');
-    dates.append(
-      dateCell('Entregar preaviso',it.fecha_preaviso,rel(it.dias_preaviso),it.clase==='warn'?'hot':''),
-      dateCell('Vence',it.vence,rel(it.dias_vence),it.clase==='bad'?'late':''),
-      dateCell('Firmar cláusula',it.fecha_firma,rel(it.dias_firma),it.dias_firma<0?'late':(it.dias_firma<=7?'hot':'')));
-    const side=el('div','side');side.append(el('span','chip '+it.clase,it.estado));
-    const chk=el('label','chk'),cb=document.createElement('input');cb.type='checkbox';cb.checked=it.preaviso_entregado;
-    cb.addEventListener('change',async()=>{
-      try{await api('/seguimiento/'+it.cedula+'/preaviso',{method:'PATCH',body:JSON.stringify({entregado:cb.checked})});refreshAlertas()}
-      catch(e){cb.checked=!cb.checked;$('storeNote').textContent=e.message}});
-    chk.append(cb,document.createTextNode('Preaviso entregado'));
-    const btns=el('div','btns');
-    const prep=el('button','btn sm','Preparar prórroga');prep.type='button';prep.addEventListener('click',()=>prepararDesde(it));
-    const del=el('button','btn sm ghost','Quitar');del.type='button';
-    del.addEventListener('click',async()=>{
-      if(del.dataset.ask){try{await api('/seguimiento/'+it.cedula,{method:'DELETE'});refreshAlertas()}catch(e){del.textContent='No se pudo quitar'}}
-      else{del.dataset.ask='1';del.textContent='Confirmar';setTimeout(()=>{if(del.isConnected){delete del.dataset.ask;del.textContent='Quitar'}},3500)}});
-    btns.append(prep,del);side.append(chk,btns);
-    a.append(who,dates,side);list.append(a);
-  });
+  items.forEach(it=>list.append(renderAlertItem(it)));
+}
+
+function renderAlertItem(it){
+  const a=el('article','al '+it.clase);
+  const who=el('div');
+  who.append(el('strong','',it.nombre),el('span','hint','C.C. '+fmtCedula(it.cedula)+(it.zona?' · '+it.zona:'')+(it.cargo?' · '+it.cargo:'')));
+  const nroInfo=(it.nro_contrato?'Contrato N° '+it.nro_contrato:'')+(it.ingreso?' · Ingreso: '+txt(parse(it.ingreso)):'');
+  if(nroInfo){const extra=el('span','hint');extra.style.fontSize='12px';extra.textContent=nroInfo;who.append(extra)}
+  const dates=el('div','dates');
+  dates.append(
+    dateCell('Entregar preaviso',it.fecha_preaviso,rel(it.dias_preaviso),it.clase==='warn'?'hot':''),
+    dateCell('Vence',it.vence,rel(it.dias_vence),it.clase==='bad'?'late':''),
+    dateCell('Firmar cláusula',it.fecha_firma,rel(it.dias_firma),it.dias_firma<0?'late':(it.dias_firma<=7?'hot':'')));
+  const side=el('div','side');side.append(el('span','chip '+it.clase,it.estado));
+
+  // Preaviso entregado
+  const chk=el('label','chk'),cb=document.createElement('input');cb.type='checkbox';cb.checked=it.preaviso_entregado;
+  cb.addEventListener('change',async()=>{
+    try{await api('/seguimiento/'+it.cedula+'/preaviso',{method:'PATCH',body:JSON.stringify({entregado:cb.checked})});refreshAlertas()}
+    catch(e){cb.checked=!cb.checked;$('storeNote').textContent=e.message}});
+  chk.append(cb,document.createTextNode('Preaviso entregado'));
+
+  // E2: Firmada
+  const chkF=el('label','chk'),cbF=document.createElement('input');cbF.type='checkbox';cbF.checked=!!it.firmada;
+  cbF.addEventListener('change',async()=>{
+    try{await api('/seguimiento/'+it.cedula+'/firmada',{method:'PATCH',body:JSON.stringify({entregado:cbF.checked})});refreshAlertas()}
+    catch(e){cbF.checked=!cbF.checked;$('storeNote').textContent=e.message}});
+  chkF.append(cbF,document.createTextNode('Cláusula firmada'));
+
+  const btns=el('div','btns');
+  const prep=el('button','btn sm','Preparar prórroga');prep.type='button';prep.addEventListener('click',()=>prepararDesde(it));
+  const del=el('button','btn sm ghost','Quitar');del.type='button';
+  del.addEventListener('click',async()=>{
+    if(del.dataset.ask){try{await api('/seguimiento/'+it.cedula,{method:'DELETE'});refreshAlertas()}catch(e){del.textContent='No se pudo quitar'}}
+    else{del.dataset.ask='1';del.textContent='Confirmar';setTimeout(()=>{if(del.isConnected){delete del.dataset.ask;del.textContent='Quitar'}},3500)}});
+  btns.append(prep,del);side.append(chk,chkF,btns);
+  a.append(who,dates,side);return a;
 }
 function prepararDesde(it){
   showTab('gen');

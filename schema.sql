@@ -27,6 +27,7 @@ CREATE TABLE IF NOT EXISTS seguimiento (
 ALTER TABLE seguimiento ADD COLUMN IF NOT EXISTS cargo        TEXT NOT NULL DEFAULT '';
 ALTER TABLE seguimiento ADD COLUMN IF NOT EXISTS nro_contrato INTEGER;
 ALTER TABLE seguimiento ADD COLUMN IF NOT EXISTS ingreso      DATE;
+ALTER TABLE seguimiento ADD COLUMN IF NOT EXISTS firmada      BOOLEAN NOT NULL DEFAULT FALSE;
 CREATE INDEX IF NOT EXISTS seguimiento_vence_idx ON seguimiento (vence);
 
 -- Historial de documentos generados
