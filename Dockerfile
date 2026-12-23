@@ -16,6 +16,11 @@ RUN pip install --no-cache-dir -r requirements.txt
 COPY run.py schema.sql ./
 COPY app app
 
+# Usuario no root (B3)
+RUN addgroup --system api && adduser --system --ingroup api api \
+    && chown -R api:api /srv
+USER api
+
 EXPOSE 8000
 
 # Dentro del contenedor hay que escuchar en 0.0.0.0 para que el puerto se publique

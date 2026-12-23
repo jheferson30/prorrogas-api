@@ -13,6 +13,8 @@ from pydantic import BaseModel, ValidationError
 from starlette.applications import Starlette
 from starlette.concurrency import run_in_threadpool
 from starlette.exceptions import HTTPException
+from starlette.middleware import Middleware
+from starlette.middleware.trustedhost import TrustedHostMiddleware
 from starlette.requests import Request
 from starlette.responses import FileResponse, JSONResponse, Response
 from starlette.routing import Mount, Route
@@ -54,6 +56,9 @@ def _errores(e: ValidationError) -> str:
 
 
 async def _leer(request: Request, modelo: type[BaseModel] | None, *, lista: bool = False):
+    ct = request.headers.get("content-type", "")
+    if "application/json" not in ct:
+        raise HTTPException(415, "Content-Type debe ser application/json")
     try:
         crudo = await request.json()
     except Exception:
@@ -122,6 +127,8 @@ async def seguimiento_importar(request: Request):
     data = await request.body()
     if not data:
         raise HTTPException(400, "Adjunta el archivo de la base (cuerpo vacío)")
+    if len(data) > 10 * 1024 * 1024:   # 10 MB
+        raise HTTPException(413, "El archivo supera el límite de 10 MB")
     filas, errores = await run_in_threadpool(leer_archivo, data, nombre)
     if not filas:
         detalle = "; ".join(f"fila {e['fila']}: {e['detalle']}" for e in errores[:5]) or "no encontré filas"
@@ -247,8 +254,17 @@ def crear_app(repo=None) -> Starlette:
         Route("/api/documentos/{clave}", documentos, methods=["POST"]),
         Mount("/static", StaticFiles(directory=STATIC_DIR), name="static"),
     ]
-    app = Starlette(routes=rutas, lifespan=lifespan,
-                    exception_handlers={HTTPException: _http_error, Exception: _error_inesperado})
+    app = Starlette(
+        routes=rutas,
+        lifespan=lifespan,
+        exception_handlers={HTTPException: _http_error, Exception: _error_inesperado},
+        middleware=[
+            Middleware(
+                TrustedHostMiddleware,
+                allowed_hosts=["localhost", "127.0.0.1", "::1"],
+            ),
+        ],
+    )
     app.state.repo = repo
     return app
 

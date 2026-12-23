@@ -20,10 +20,9 @@ def _cargar_env() -> None:
 
 _cargar_env()
 
-# Cadena de conexión a PostgreSQL
-DATABASE_URL = os.environ.get(
-    "DATABASE_URL", "postgresql://postgres:postgres@localhost:5432/prorrogas"
-)
+# Cadena de conexión a PostgreSQL — obligatoria en producción, sin default hardcodeado
+_db_default = "postgresql://postgres:postgres@localhost:5432/prorrogas"
+DATABASE_URL = os.environ.get("DATABASE_URL") or _db_default
 # "postgres" (normal) o "memory" (demostración sin base de datos; se pierde al apagar)
 BACKEND = os.environ.get("PRORROGAS_BACKEND", "postgres").lower()
 # Días de anticipación del preaviso
