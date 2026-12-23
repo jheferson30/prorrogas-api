@@ -208,6 +208,125 @@ class PgRepo:
                 d,
             )
 
+    # --- funcionarios (Bloque C) ---
+    def guardar_funcionario(self, cedula: str, nombre: str, cargo: str = "",
+                            zona: str = "", fecha_ingreso=None,
+                            tipo_contrato: str = "F", activo: bool = True) -> None:
+        with self.pool.connection() as conn:
+            conn.execute(
+                """
+                INSERT INTO funcionarios
+                    (cedula, nombre, cargo, zona, fecha_ingreso, tipo_contrato, activo)
+                VALUES (%s, %s, %s, %s, %s, %s, %s)
+                ON CONFLICT (cedula) DO UPDATE SET
+                    nombre        = EXCLUDED.nombre,
+                    cargo         = EXCLUDED.cargo,
+                    zona          = EXCLUDED.zona,
+                    fecha_ingreso = EXCLUDED.fecha_ingreso,
+                    tipo_contrato = EXCLUDED.tipo_contrato,
+                    activo        = EXCLUDED.activo,
+                    actualizado   = now()
+                """,
+                (cedula, nombre, cargo, zona, fecha_ingreso, tipo_contrato, activo),
+            )
+
+    def obtener_funcionario(self, cedula: str) -> dict | None:
+        with self.pool.connection() as conn:
+            return conn.execute(
+                "SELECT * FROM funcionarios WHERE cedula = %s", (cedula,)
+            ).fetchone()
+
+    def listar_funcionarios(self, solo_activos: bool = True) -> list[dict]:
+        with self.pool.connection() as conn:
+            sql = "SELECT * FROM funcionarios"
+            if solo_activos:
+                sql += " WHERE activo = TRUE"
+            sql += " ORDER BY nombre"
+            return conn.execute(sql).fetchall()
+
+    def marcar_inactivo(self, cedula: str) -> bool:
+        with self.pool.connection() as conn:
+            return conn.execute(
+                "UPDATE funcionarios SET activo=FALSE, actualizado=now() WHERE cedula=%s RETURNING cedula",
+                (cedula,),
+            ).fetchone() is not None
+
+    # --- contratos_prorrogas (Bloque C) ---
+    def registrar_evento_contrato(self, cedula: str, fecha_inicio,
+                                  fecha_fin, duracion_meses: int,
+                                  tipo: str = "prorroga",
+                                  nro_contrato: int | None = None) -> dict | None:
+        """Inserta un evento de contrato/prórroga. Calcula numero_evento automáticamente.
+        Si ya existe (cedula, fecha_fin) no hace nada (idempotente)."""
+        with self.pool.connection() as conn:
+            # Asegurar que el funcionario existe
+            conn.execute(
+                """
+                INSERT INTO funcionarios (cedula, nombre, zona)
+                SELECT cedula, nombre, zona FROM seguimiento WHERE cedula = %s
+                ON CONFLICT (cedula) DO NOTHING
+                """,
+                (cedula,),
+            )
+            fila_siguiente = conn.execute(
+                "SELECT COALESCE(MAX(numero_evento) + 1, 0) AS n FROM contratos_prorrogas WHERE cedula = %s",
+                (cedula,),
+            ).fetchone()
+            siguiente = fila_siguiente["n"] if fila_siguiente else 0
+            return conn.execute(
+                """
+                INSERT INTO contratos_prorrogas
+                    (cedula, numero_evento, tipo, fecha_inicio, fecha_fin,
+                     duracion_meses, nro_contrato)
+                VALUES (%s, %s, %s, %s, %s, %s, %s)
+                ON CONFLICT (cedula, fecha_fin) DO NOTHING
+                RETURNING *
+                """,
+                (cedula, siguiente, tipo, fecha_inicio, fecha_fin,
+                 duracion_meses, nro_contrato),
+            ).fetchone()
+
+    def contar_prorrogas(self, cedula: str) -> int:
+        """Cuenta cuántos eventos de tipo 'prorroga' o 'contrato_1_ano' tiene la cédula."""
+        with self.pool.connection() as conn:
+            fila = conn.execute(
+                """
+                SELECT COUNT(*) AS n FROM contratos_prorrogas
+                WHERE cedula = %s AND tipo IN ('prorroga', 'contrato_1_ano')
+                """,
+                (cedula,),
+            ).fetchone()
+            return fila["n"] if fila else 0
+
+    def historial_funcionario(self, cedula: str) -> list[dict]:
+        """Devuelve todos los eventos contractuales ordenados cronológicamente."""
+        with self.pool.connection() as conn:
+            return conn.execute(
+                """
+                SELECT * FROM contratos_prorrogas
+                WHERE cedula = %s ORDER BY numero_evento
+                """,
+                (cedula,),
+            ).fetchall()
+
+    def importar_funcionarios(self, filas) -> None:
+        """Sincroniza la tabla funcionarios desde una importación masiva."""
+        with self.pool.connection() as conn:
+            with conn.cursor() as cur:
+                cur.executemany(
+                    """
+                    INSERT INTO funcionarios (cedula, nombre, cargo, zona, fecha_ingreso)
+                    VALUES (%s, %s, %s, %s, %s)
+                    ON CONFLICT (cedula) DO UPDATE SET
+                        nombre        = EXCLUDED.nombre,
+                        cargo         = EXCLUDED.cargo,
+                        zona          = EXCLUDED.zona,
+                        fecha_ingreso = EXCLUDED.fecha_ingreso,
+                        actualizado   = now()
+                    """,
+                    [(f.cedula, f.nombre, f.cargo, f.zona, f.ingreso) for f in filas],
+                )
+
 
 class MemoryRepo:
     """Misma interfaz que PgRepo, guardando en memoria. NO es para uso real."""
@@ -300,6 +419,70 @@ class MemoryRepo:
     def registrar_historial(self, **d):
         with self._lock:
             self._hist.append(d)
+
+    # --- funcionarios (Bloque C) ---
+    def guardar_funcionario(self, cedula, nombre, cargo="", zona="",
+                            fecha_ingreso=None, tipo_contrato="F", activo=True):
+        with self._lock:
+            self._funcionarios = getattr(self, "_funcionarios", {})
+            self._funcionarios[cedula] = dict(cedula=cedula, nombre=nombre, cargo=cargo,
+                                               zona=zona, fecha_ingreso=fecha_ingreso,
+                                               tipo_contrato=tipo_contrato, activo=activo)
+
+    def obtener_funcionario(self, cedula):
+        self._funcionarios = getattr(self, "_funcionarios", {})
+        v = self._funcionarios.get(cedula)
+        return dict(v) if v else None
+
+    def listar_funcionarios(self, solo_activos=True):
+        self._funcionarios = getattr(self, "_funcionarios", {})
+        filas = list(self._funcionarios.values())
+        if solo_activos:
+            filas = [f for f in filas if f.get("activo", True)]
+        return sorted(filas, key=lambda f: f["nombre"])
+
+    def marcar_inactivo(self, cedula):
+        self._funcionarios = getattr(self, "_funcionarios", {})
+        if cedula in self._funcionarios:
+            self._funcionarios[cedula]["activo"] = False
+            return True
+        return False
+
+    # --- contratos_prorrogas (Bloque C) ---
+    def registrar_evento_contrato(self, cedula, fecha_inicio, fecha_fin,
+                                  duracion_meses, tipo="prorroga", nro_contrato=None):
+        self._contratos = getattr(self, "_contratos", [])
+        existe = any(c["cedula"] == cedula and c["fecha_fin"] == fecha_fin
+                     for c in self._contratos)
+        if existe:
+            return None
+        siguiente = sum(1 for c in self._contratos
+                        if c["cedula"] == cedula and c["tipo"] in ("prorroga", "contrato_1_ano"))
+        evento = dict(cedula=cedula, numero_evento=siguiente, tipo=tipo,
+                      fecha_inicio=fecha_inicio, fecha_fin=fecha_fin,
+                      duracion_meses=duracion_meses, nro_contrato=nro_contrato,
+                      preaviso_entregado=False)
+        self._contratos.append(evento)
+        return evento
+
+    def contar_prorrogas(self, cedula):
+        self._contratos = getattr(self, "_contratos", [])
+        return sum(1 for c in self._contratos
+                   if c["cedula"] == cedula and c["tipo"] in ("prorroga", "contrato_1_ano"))
+
+    def historial_funcionario(self, cedula):
+        self._contratos = getattr(self, "_contratos", [])
+        return sorted([c for c in self._contratos if c["cedula"] == cedula],
+                      key=lambda c: c["numero_evento"])
+
+    def importar_funcionarios(self, filas):
+        self._funcionarios = getattr(self, "_funcionarios", {})
+        for f in filas:
+            self._funcionarios[f.cedula] = dict(
+                cedula=f.cedula, nombre=f.nombre, cargo=f.cargo,
+                zona=f.zona, fecha_ingreso=f.ingreso,
+                tipo_contrato="F", activo=True,
+            )
 
 
 def crear_repo(backend: str, url: str):

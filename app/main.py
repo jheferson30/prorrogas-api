@@ -135,6 +135,8 @@ async def seguimiento_importar(request: Request):
         raise HTTPException(422, f"Ninguna fila se pudo importar ({detalle})")
     repo = _repo(request)
     await run_in_threadpool(repo.importar_seguimiento, filas)
+    # Bloque C: sincronizar funcionarios
+    await run_in_threadpool(repo.importar_funcionarios, filas)
     zonas_bd = await run_in_threadpool(repo.listar_zonas)
     registradas = {_sin_tildes(z["zona"]) for z in zonas_bd}
     desconocidas = sorted({f.zona for f in filas if f.zona and _sin_tildes(f.zona) not in registradas})
@@ -214,11 +216,44 @@ async def documentos(request: Request):
                 nuevo_vencimiento=d.nuevo_vencimiento, fecha_preaviso=d.fecha_preaviso,
             )
         )
+        # Bloque C: sincronizar con las tablas nuevas
+        await run_in_threadpool(
+            repo.guardar_funcionario,
+            d.cedula, d.nombre, cargo_previo, zona["zona"], ingreso_previo
+        )
+        await run_in_threadpool(
+            repo.registrar_evento_contrato,
+            d.cedula, d.inicio, d.nuevo_vencimiento, d.meses, "prorroga", nuevo_nro
+        )
     return Response(contenido, media_type=tipo, headers={"Content-Disposition": _cd(nombre)})
 
 
 async def inicio(request: Request):
     return FileResponse(STATIC_DIR / "index.html")
+
+
+# --- funcionarios (Bloque C) ---
+async def funcionarios_listar(request: Request):
+    solo_activos = request.query_params.get("activos", "true").lower() != "false"
+    return _Json(await run_in_threadpool(_repo(request).listar_funcionarios, solo_activos))
+
+
+async def funcionario_ficha(request: Request):
+    cedula = re.sub(r"\D", "", request.path_params["cedula"])
+    repo = _repo(request)
+    func = await run_in_threadpool(repo.obtener_funcionario, cedula)
+    if func is None:
+        raise HTTPException(404, "Funcionario no encontrado")
+    historial = await run_in_threadpool(repo.historial_funcionario, cedula)
+    total_prorrogas = await run_in_threadpool(repo.contar_prorrogas, cedula)
+    return _Json({**func, "historial": historial, "total_prorrogas": total_prorrogas})
+
+
+async def funcionario_inactivar(request: Request):
+    cedula = re.sub(r"\D", "", request.path_params["cedula"])
+    if not await run_in_threadpool(_repo(request).marcar_inactivo, cedula):
+        raise HTTPException(404, "Funcionario no encontrado")
+    return Response(status_code=204)
 
 
 async def _http_error(request: Request, exc: HTTPException):
@@ -252,6 +287,9 @@ def crear_app(repo=None) -> Starlette:
         Route("/api/seguimiento/{cedula}", seguimiento_borrar, methods=["DELETE"]),
         Route("/api/alertas", alertas),
         Route("/api/documentos/{clave}", documentos, methods=["POST"]),
+        Route("/api/funcionarios", funcionarios_listar, methods=["GET"]),
+        Route("/api/funcionarios/{cedula}", funcionario_ficha, methods=["GET"]),
+        Route("/api/funcionarios/{cedula}/inactivar", funcionario_inactivar, methods=["POST"]),
         Mount("/static", StaticFiles(directory=STATIC_DIR), name="static"),
     ]
     app = Starlette(

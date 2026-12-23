@@ -61,3 +61,75 @@ BEGIN
             UNIQUE (cedula, nuevo_vencimiento);
     END IF;
 END$$;
+
+-- =====================================================================
+-- BLOQUE C: nuevo modelo de datos
+-- =====================================================================
+
+-- Fuente única de datos del trabajador
+CREATE TABLE IF NOT EXISTS funcionarios (
+    cedula          TEXT PRIMARY KEY,
+    nombre          TEXT NOT NULL,
+    cargo           TEXT NOT NULL DEFAULT '',
+    zona            TEXT NOT NULL DEFAULT '',
+    fecha_ingreso   DATE,
+    tipo_contrato   TEXT NOT NULL DEFAULT 'F',  -- F=fijo, I=indefinido, L=labor
+    activo          BOOLEAN NOT NULL DEFAULT TRUE,
+    creado          TIMESTAMPTZ NOT NULL DEFAULT now(),
+    actualizado     TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS funcionarios_zona_idx    ON funcionarios (zona);
+CREATE INDEX IF NOT EXISTS funcionarios_activo_idx  ON funcionarios (activo);
+
+-- Una fila por evento contractual
+-- numero_evento: 0=contrato inicial, 1=primera prorroga, 2=segunda, etc.
+-- tipo: 'contrato_inicial' | 'prorroga' | 'contrato_1_ano'
+CREATE TABLE IF NOT EXISTS contratos_prorrogas (
+    id              BIGSERIAL PRIMARY KEY,
+    cedula          TEXT NOT NULL,
+    numero_evento   INTEGER NOT NULL DEFAULT 0,
+    tipo            TEXT NOT NULL DEFAULT 'prorroga',
+    fecha_inicio    DATE NOT NULL,
+    fecha_fin       DATE NOT NULL,
+    duracion_meses  INTEGER NOT NULL,
+    nro_contrato    INTEGER,
+    preaviso_entregado BOOLEAN NOT NULL DEFAULT FALSE,
+    creado_en       TIMESTAMPTZ NOT NULL DEFAULT now(),
+    CONSTRAINT contratos_cedula_fin_uniq UNIQUE (cedula, fecha_fin)
+);
+CREATE INDEX IF NOT EXISTS contratos_cedula_idx    ON contratos_prorrogas (cedula);
+CREATE INDEX IF NOT EXISTS contratos_fecha_fin_idx ON contratos_prorrogas (fecha_fin);
+
+-- Migrar datos existentes de seguimiento → funcionarios (idempotente)
+INSERT INTO funcionarios (cedula, nombre, cargo, zona, fecha_ingreso, tipo_contrato, activo)
+SELECT
+    s.cedula,
+    s.nombre,
+    s.cargo,
+    s.zona,
+    s.ingreso,
+    'F',
+    TRUE
+FROM seguimiento s
+ON CONFLICT (cedula) DO UPDATE SET
+    nombre        = EXCLUDED.nombre,
+    cargo         = EXCLUDED.cargo,
+    zona          = EXCLUDED.zona,
+    fecha_ingreso = EXCLUDED.fecha_ingreso,
+    actualizado   = now();
+
+-- Migrar historial de prorrogas → contratos_prorrogas (idempotente)
+-- numero_evento se calcula como el orden cronológico por cédula
+INSERT INTO contratos_prorrogas
+    (cedula, numero_evento, tipo, fecha_inicio, fecha_fin, duracion_meses, nro_contrato)
+SELECT
+    p.cedula,
+    ROW_NUMBER() OVER (PARTITION BY p.cedula ORDER BY p.inicio) - 1 AS numero_evento,
+    'prorroga'   AS tipo,
+    p.inicio     AS fecha_inicio,
+    p.nuevo_vencimiento AS fecha_fin,
+    p.meses      AS duracion_meses,
+    s.nro_contrato
+FROM prorrogas p
+LEFT JOIN seguimiento s ON s.cedula = p.cedula
+ON CONFLICT (cedula, fecha_fin) DO NOTHING;
