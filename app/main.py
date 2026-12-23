@@ -188,19 +188,42 @@ async def documentos(request: Request):
         if not num_contrato and seguimiento_previo and seguimiento_previo.get("nro_contrato"):
             num_contrato = str(seguimiento_previo["nro_contrato"])
 
+    # --- Bloque D: regla art. 46 CST ---
+    # Contrato inicial + 4 prórrogas normales (máximo).
+    # Desde la 5ª prórroga en adelante: contrato a 1 año.
+    total_prorrogas = await run_in_threadpool(repo.contar_prorrogas, re.sub(r"\D", "", d.cedula))
+    es_contrato_1_ano = total_prorrogas >= 5
+
+    if es_contrato_1_ano:
+        # Forzar tipo y duración
+        clave = "contrato_1_ano" if clave != "zip" else "zip_1_ano"
+        if d.meses != 12:
+            raise HTTPException(422, "Prórroga 4 en adelante: la duración debe ser 12 meses (contrato a 1 año)")
+        tipo_evento = "contrato_1_ano"
+    else:
+        tipo_evento = "prorroga"
+
+    # Generar con los documentos normales (contrato_1_ano usará su propia plantilla cuando exista)
+    clave_doc = "zip" if clave in ("zip", "zip_1_ano") else clave
+    # Si no existe plantilla de contrato_1_ano aún, usar renov como fallback
+    if clave_doc not in docs.DOCUMENTOS and clave_doc != "zip":
+        clave_doc = "renov"
+
     valores = docs.construir_valores(
         nombre=d.nombre, cedula=d.cedula, num_contrato=num_contrato, ciudad=d.ciudad,
         zona=zona, meses=d.meses, fecha_contrato=d.fecha_contrato, inicio=d.inicio,
         nuevo_vencimiento=d.nuevo_vencimiento, fecha_preaviso=d.fecha_preaviso, fecha_firma=d.fecha_firma,
     )
-    if clave == "zip":
-        contenido, tipo, nombre = docs.generar_zip(valores, d.nombre), "application/zip", \
-            f"Prorroga - {docs.nombre_seguro(d.nombre)}.zip"
+    if clave_doc == "zip":
+        contenido = docs.generar_zip(valores, d.nombre)
+        tipo = "application/zip"
+        nombre = f"{'Contrato 1 ano' if es_contrato_1_ano else 'Prorroga'} - {docs.nombre_seguro(d.nombre)}.zip"
     else:
-        contenido, tipo, nombre = docs.rellenar(clave, valores), DOCX, docs.nombre_archivo(clave, d.nombre)
+        contenido = docs.rellenar(clave_doc, valores)
+        tipo = DOCX
+        nombre = docs.nombre_archivo(clave_doc, d.nombre)
 
     if d.registrar:
-        # Preservar cargo, ingreso y calcular nuevo nro_contrato (el actual + 1)
         cargo_previo = seguimiento_previo.get("cargo", "") if seguimiento_previo else ""
         ingreso_previo = seguimiento_previo.get("ingreso") if seguimiento_previo else None
         nro_prev = seguimiento_previo.get("nro_contrato") if seguimiento_previo else None
@@ -216,16 +239,27 @@ async def documentos(request: Request):
                 nuevo_vencimiento=d.nuevo_vencimiento, fecha_preaviso=d.fecha_preaviso,
             )
         )
-        # Bloque C: sincronizar con las tablas nuevas
         await run_in_threadpool(
             repo.guardar_funcionario,
             d.cedula, d.nombre, cargo_previo, zona["zona"], ingreso_previo
         )
         await run_in_threadpool(
             repo.registrar_evento_contrato,
-            d.cedula, d.inicio, d.nuevo_vencimiento, d.meses, "prorroga", nuevo_nro
+            d.cedula, d.inicio, d.nuevo_vencimiento, d.meses, tipo_evento, nuevo_nro
         )
     return Response(contenido, media_type=tipo, headers={"Content-Disposition": _cd(nombre)})
+
+
+async def numero_prorrogas(request: Request):
+    """Devuelve cuántas prórrogas tiene un funcionario y qué tipo de documento le corresponde."""
+    cedula = re.sub(r"\D", "", request.path_params["cedula"])
+    total = await run_in_threadpool(_repo(request).contar_prorrogas, cedula)
+    return _Json({
+        "cedula": cedula,
+        "total_prorrogas": total,
+        "siguiente_es_contrato_1_ano": total >= 5,
+        "mensaje": "Prórroga 5: se genera contrato a 1 año (duración fija 12 meses)" if total >= 5 else None,
+    })
 
 
 async def inicio(request: Request):
@@ -287,6 +321,7 @@ def crear_app(repo=None) -> Starlette:
         Route("/api/seguimiento/{cedula}", seguimiento_borrar, methods=["DELETE"]),
         Route("/api/alertas", alertas),
         Route("/api/documentos/{clave}", documentos, methods=["POST"]),
+        Route("/api/prorrogas/numero/{cedula}", numero_prorrogas, methods=["GET"]),
         Route("/api/funcionarios", funcionarios_listar, methods=["GET"]),
         Route("/api/funcionarios/{cedula}", funcionario_ficha, methods=["GET"]),
         Route("/api/funcionarios/{cedula}/inactivar", funcionario_inactivar, methods=["POST"]),

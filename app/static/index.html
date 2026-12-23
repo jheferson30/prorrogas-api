@@ -145,7 +145,9 @@ td input{padding:6px 8px}
           <div class="f"><label for="vencActual">Vence actualmente el</label>
             <input id="vencActual" type="date"></div>
           <div class="f"><label for="meses">Prórroga por</label>
-            <select id="meses"></select></div>
+            <select id="meses"></select>
+            <div id="aviso1ano" class="msg warn" hidden>⚠️ Esta es la 5ª prórroga o más: se genera <b>contrato a 1 año</b>. Duración fija en 12 meses.</div>
+          </div>
         </div>
         <div class="row">
           <div class="f"><label for="fContrato">Contrato firmado el <span class="opt">(opcional)</span></label>
@@ -437,6 +439,20 @@ function refresh(){
 function msg(t,c){const m=$('msg');m.textContent=t;m.className='msg '+(c||'')}
 async function descargar(which){
   const s=state();if(missingList(s).length)return;
+  // Bloque D: verificar si es prórroga 4
+  if(s.cedula){
+    const ced=s.cedula.replace(/\D/g,'');
+    try{
+      const info=await api('/prorrogas/numero/'+ced);
+      if(info.siguiente_es_contrato_1_ano){
+        const ok=confirm('⚠️ '+info.mensaje+'\n\nSe generará el contrato a 1 año. ¿Continuar?');
+        if(!ok)return;
+        // Forzar 12 meses
+        $('meses').value='12';
+        recalcFromInicio();
+      }
+    }catch(e){/* si no existe aún, ignorar */}
+  }
   msg('Preparando…');
   try{
     const r=await fetch('/api/documentos/'+which,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload(s))});
@@ -561,12 +577,32 @@ async function exportarSeguimiento(){
   }catch(e){imsg(e.message,'err')}
 }
 
+/* ---------- Bloque D: prórroga 4 → contrato 1 año ---------- */
+async function verificarNroProrrogas(){
+  const ced=$('cedula').value.replace(/\D/g,'');
+  const aviso=$('aviso1ano');
+  if(!ced||ced.length<6){if(aviso)aviso.hidden=true;$('meses').disabled=false;return;}
+  try{
+    const info=await api('/prorrogas/numero/'+ced);
+    if(aviso) {
+      aviso.hidden=!info.siguiente_es_contrato_1_ano;
+    }
+    if(info.siguiente_es_contrato_1_ano){
+      $('meses').value='12';
+      $('meses').disabled=true;
+      recalcFromInicio();
+    } else {
+      $('meses').disabled=false;
+    }
+  }catch(e){if(aviso)aviso.hidden=true;$('meses').disabled=false;}
+}
+
 /* ---------- arranque ---------- */
 async function init(){
   for(let i=1;i<=12;i++)$('meses').add(new Option(i===1?'1 mes':i+' meses',String(i)));
   $('meses').value='6';
   $('nombre').addEventListener('input',e=>{const p=e.target.selectionStart;e.target.value=e.target.value.toUpperCase();e.target.setSelectionRange(p,p);refresh()});
-  $('cedula').addEventListener('input',e=>{e.target.value=fmtCedula(e.target.value);refresh()});
+  $('cedula').addEventListener('input',e=>{e.target.value=fmtCedula(e.target.value);refresh();verificarNroProrrogas()});
   ['numcontrato','ciudad','fContrato'].forEach(id=>$(id).addEventListener('input',refresh));
   $('vencActual').addEventListener('input',recalcFromVenc);
   $('meses').addEventListener('change',recalcFromInicio);
