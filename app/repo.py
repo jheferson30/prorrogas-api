@@ -58,9 +58,19 @@ class PgRepo:
 
     def obtener_zona(self, nombre: str) -> dict | None:
         with self.pool.connection() as conn:
+            # Comparación sin tildes: normaliza ambos lados con unaccent-like
             return conn.execute(
-                "SELECT zona, centro, direccion, horario FROM zonas WHERE lower(zona) = lower(%s) "
-                "ORDER BY orden, id LIMIT 1",
+                """
+                SELECT zona, centro, direccion, horario
+                FROM zonas
+                WHERE lower(translate(zona,
+                    'áéíóúàèìòùäëïöüâêîôûãõñÁÉÍÓÚÀÈÌÒÙÄËÏÖÜÂÊÎÔÛÃÕÑ',
+                    'aeiouaeiouaeiouaeiouaonAEIOUAEIOUAEIOUAEIOUAON'))
+                    = lower(translate(%s,
+                    'áéíóúàèìòùäëïöüâêîôûãõñÁÉÍÓÚÀÈÌÒÙÄËÏÖÜÂÊÎÔÛÃÕÑ',
+                    'aeiouaeiouaeiouaeiouaonAEIOUAEIOUAEIOUAEIOUAON'))
+                ORDER BY orden, id LIMIT 1
+                """,
                 (nombre,),
             ).fetchone()
 
@@ -107,27 +117,63 @@ class PgRepo:
             ).fetchone()
 
     def importar_seguimiento(self, filas) -> None:
-        """Carga masiva: crea cada contrato o lo actualiza si la cédula ya existía."""
+        """Carga masiva: upsert por cédula.
+
+        Reglas:
+        - Si la cédula no existía → inserta todo.
+        - Si existía y vence cambió → actualiza todo, resetea preaviso_entregado a False.
+        - Si existía y vence NO cambió → actualiza nombre/zona/cargo/nro_contrato/ingreso
+          pero CONSERVA preaviso_entregado (no lo toca).
+        - preaviso_entregado = None en la fila significa "no tocar" (viene de KactuS).
+        """
         with self.pool.connection() as conn:
             with conn.cursor() as cur:
-                cur.executemany(
-                    """
-                    INSERT INTO seguimiento (cedula, nombre, zona, vence, preaviso_entregado,
-                                             cargo, nro_contrato, ingreso)
-                    VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
-                    ON CONFLICT (cedula) DO UPDATE SET
-                        nombre             = EXCLUDED.nombre,
-                        zona               = EXCLUDED.zona,
-                        vence              = EXCLUDED.vence,
-                        preaviso_entregado = EXCLUDED.preaviso_entregado,
-                        cargo              = EXCLUDED.cargo,
-                        nro_contrato       = EXCLUDED.nro_contrato,
-                        ingreso            = EXCLUDED.ingreso,
-                        actualizado        = now()
-                    """,
-                    [(f.cedula, f.nombre, f.zona, f.vence, f.preaviso_entregado,
-                      f.cargo, f.nro_contrato, f.ingreso) for f in filas],
-                )
+                for f in filas:
+                    if f.preaviso_entregado is None:
+                        # KactuS: no tocar preaviso_entregado nunca
+                        cur.execute(
+                            """
+                            INSERT INTO seguimiento
+                                (cedula, nombre, zona, vence, preaviso_entregado,
+                                 cargo, nro_contrato, ingreso)
+                            VALUES (%s, %s, %s, %s, FALSE, %s, %s, %s)
+                            ON CONFLICT (cedula) DO UPDATE SET
+                                nombre        = EXCLUDED.nombre,
+                                zona          = EXCLUDED.zona,
+                                vence         = EXCLUDED.vence,
+                                cargo         = EXCLUDED.cargo,
+                                nro_contrato  = EXCLUDED.nro_contrato,
+                                ingreso       = EXCLUDED.ingreso,
+                                actualizado   = now()
+                            """,
+                            (f.cedula, f.nombre, f.zona, f.vence,
+                             f.cargo, f.nro_contrato, f.ingreso),
+                        )
+                    else:
+                        # Excel de alertas: si vence cambió, resetear preaviso
+                        cur.execute(
+                            """
+                            INSERT INTO seguimiento
+                                (cedula, nombre, zona, vence, preaviso_entregado,
+                                 cargo, nro_contrato, ingreso)
+                            VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
+                            ON CONFLICT (cedula) DO UPDATE SET
+                                nombre             = EXCLUDED.nombre,
+                                zona               = EXCLUDED.zona,
+                                cargo              = EXCLUDED.cargo,
+                                nro_contrato       = EXCLUDED.nro_contrato,
+                                ingreso            = EXCLUDED.ingreso,
+                                vence              = EXCLUDED.vence,
+                                preaviso_entregado = CASE
+                                    WHEN seguimiento.vence <> EXCLUDED.vence
+                                    THEN FALSE
+                                    ELSE EXCLUDED.preaviso_entregado
+                                END,
+                                actualizado        = now()
+                            """,
+                            (f.cedula, f.nombre, f.zona, f.vence, f.preaviso_entregado,
+                             f.cargo, f.nro_contrato, f.ingreso),
+                        )
 
     def marcar_preaviso(self, cedula: str, entregado: bool) -> dict | None:
         with self.pool.connection() as conn:
@@ -148,11 +194,16 @@ class PgRepo:
 
     # --- historial ---
     def registrar_historial(self, **d) -> None:
+        """Inserta una fila en el historial solo si no existe ya (cédula, nuevo_vencimiento)."""
         with self.pool.connection() as conn:
             conn.execute(
                 """
-                INSERT INTO prorrogas (cedula, nombre, zona, meses, inicio, nuevo_vencimiento, fecha_preaviso)
-                VALUES (%(cedula)s, %(nombre)s, %(zona)s, %(meses)s, %(inicio)s, %(nuevo_vencimiento)s, %(fecha_preaviso)s)
+                INSERT INTO prorrogas
+                    (cedula, nombre, zona, meses, inicio, nuevo_vencimiento, fecha_preaviso)
+                VALUES
+                    (%(cedula)s, %(nombre)s, %(zona)s, %(meses)s,
+                     %(inicio)s, %(nuevo_vencimiento)s, %(fecha_preaviso)s)
+                ON CONFLICT (cedula, nuevo_vencimiento) DO NOTHING
                 """,
                 d,
             )
@@ -181,9 +232,12 @@ class MemoryRepo:
             self._zonas = copy.deepcopy(zonas)
 
     def obtener_zona(self, nombre):
+        import unicodedata
+        def _n(s):
+            return unicodedata.normalize("NFKD", s or "").encode("ascii", "ignore").decode().lower().strip()
         with self._lock:
             for z in self._zonas:
-                if z["zona"].lower() == nombre.lower():
+                if _n(z["zona"]) == _n(nombre):
                     return dict(z)
         return None
 
@@ -207,10 +261,30 @@ class MemoryRepo:
     def importar_seguimiento(self, filas):
         with self._lock:
             for f in filas:
-                self._seg[f.cedula] = dict(cedula=f.cedula, nombre=f.nombre, zona=f.zona,
-                                            vence=f.vence, preaviso_entregado=f.preaviso_entregado,
-                                            cargo=f.cargo, nro_contrato=f.nro_contrato,
-                                            ingreso=f.ingreso)
+                prev = self._seg.get(f.cedula)
+                if f.preaviso_entregado is None:
+                    # KactuS: conservar preaviso si ya existía
+                    preaviso = prev["preaviso_entregado"] if prev else False
+                else:
+                    # Excel: resetear si vence cambió
+                    if prev and prev["vence"] != f.vence:
+                        preaviso = False
+                    else:
+                        preaviso = f.preaviso_entregado
+                self._seg[f.cedula] = dict(
+                    cedula=f.cedula, nombre=f.nombre, zona=f.zona, vence=f.vence,
+                    preaviso_entregado=preaviso,
+                    cargo=f.cargo, nro_contrato=f.nro_contrato, ingreso=f.ingreso,
+                )
+
+    def registrar_historial(self, **d):
+        with self._lock:
+            existe = any(
+                h["cedula"] == d["cedula"] and h["nuevo_vencimiento"] == d["nuevo_vencimiento"]
+                for h in self._hist
+            )
+            if not existe:
+                self._hist.append(d)
 
     def marcar_preaviso(self, cedula, entregado):
         with self._lock:

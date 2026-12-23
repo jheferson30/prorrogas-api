@@ -7,6 +7,7 @@ import unicodedata
 from contextlib import asynccontextmanager
 from datetime import date
 from urllib.parse import quote
+from zoneinfo import ZoneInfo
 
 from pydantic import BaseModel, ValidationError
 from starlette.applications import Starlette
@@ -24,7 +25,16 @@ from .importar import leer_archivo
 from .repo import crear_repo
 from .schemas import DocumentoIn, PreavisoIn, SeguimientoIn, ZonaIn
 
+_BOGOTA = ZoneInfo("America/Bogota")
 DOCX = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+
+
+def _hoy() -> date:
+    """Fecha actual en la zona horaria de Colombia (no UTC)."""
+    from datetime import datetime
+    return datetime.now(_BOGOTA).date()
+    import unicodedata
+    return unicodedata.normalize("NFKD", texto or "").encode("ascii", "ignore").decode().lower().strip()
 
 
 class _Json(JSONResponse):
@@ -118,8 +128,9 @@ async def seguimiento_importar(request: Request):
         raise HTTPException(422, f"Ninguna fila se pudo importar ({detalle})")
     repo = _repo(request)
     await run_in_threadpool(repo.importar_seguimiento, filas)
-    registradas = {z["zona"].lower() for z in await run_in_threadpool(repo.listar_zonas)}
-    desconocidas = sorted({f.zona for f in filas if f.zona and f.zona.lower() not in registradas})
+    zonas_bd = await run_in_threadpool(repo.listar_zonas)
+    registradas = {_sin_tildes(z["zona"]) for z in zonas_bd}
+    desconocidas = sorted({f.zona for f in filas if f.zona and _sin_tildes(f.zona) not in registradas})
     return _Json({"importadas": len(filas), "errores": errores, "zonas_no_registradas": desconocidas})
 
 
@@ -142,7 +153,7 @@ async def seguimiento_borrar(request: Request):
 async def alertas(request: Request):
     try:
         dias = int(request.query_params.get("dias", "90"))
-        hoy = date.fromisoformat(request.query_params["hoy"]) if "hoy" in request.query_params else date.today()
+        hoy = date.fromisoformat(request.query_params["hoy"]) if "hoy" in request.query_params else _hoy()
     except ValueError:
         raise HTTPException(422, "Parámetros inválidos: dias (entero) y hoy (AAAA-MM-DD)")
     filas = await run_in_threadpool(_repo(request).listar_seguimiento)

@@ -6,12 +6,15 @@ Sale con código 1 si hay algo urgente (preaviso pendiente o contrato vencido).
 """
 import argparse
 import sys
-from datetime import date
+from datetime import datetime
+from zoneinfo import ZoneInfo
 
 from .alertas import URGENTES, armar_alertas
 from .config import BACKEND, DATABASE_URL
 from .docs import fecha_texto
 from .repo import crear_repo
+
+_BOGOTA = ZoneInfo("America/Bogota")
 
 
 def main() -> int:
@@ -19,10 +22,12 @@ def main() -> int:
     ap.add_argument("--dias", type=int, default=90)
     args = ap.parse_args()
 
+    hoy = datetime.now(_BOGOTA).date()
+
     repo = crear_repo(BACKEND, DATABASE_URL)
     repo.abrir()
     try:
-        r = armar_alertas(repo.listar_seguimiento(), args.dias, date.today())
+        r = armar_alertas(repo.listar_seguimiento(), args.dias, hoy)
     finally:
         repo.cerrar()
 

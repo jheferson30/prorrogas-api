@@ -41,4 +41,23 @@ CREATE TABLE IF NOT EXISTS prorrogas (
     fecha_preaviso    DATE NOT NULL,
     generado          TIMESTAMPTZ NOT NULL DEFAULT now()
 );
-CREATE INDEX IF NOT EXISTS prorrogas_cedula_idx ON prorrogas (cedula);
+CREATE INDEX  IF NOT EXISTS prorrogas_cedula_idx ON prorrogas (cedula);
+-- Restricción de unicidad para evitar registros duplicados (idempotente)
+-- Primero elimina duplicados dejando solo la fila más reciente por (cedula, nuevo_vencimiento)
+DELETE FROM prorrogas p1
+USING prorrogas p2
+WHERE p1.id < p2.id
+  AND p1.cedula = p2.cedula
+  AND p1.nuevo_vencimiento = p2.nuevo_vencimiento;
+-- Luego crea el constraint si no existe
+DO $$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_constraint
+        WHERE conname = 'prorrogas_cedula_venc_uniq'
+    ) THEN
+        ALTER TABLE prorrogas
+            ADD CONSTRAINT prorrogas_cedula_venc_uniq
+            UNIQUE (cedula, nuevo_vencimiento);
+    END IF;
+END$$;

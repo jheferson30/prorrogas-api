@@ -39,7 +39,7 @@ class SeguimientoIn(BaseModel):
     cedula: str
     zona: str = ""
     vence: date
-    preaviso_entregado: bool = False
+    preaviso_entregado: bool | None = False   # None = "no tocar" (importación KactuS)
     cargo: str = ""
     nro_contrato: int | None = None
     ingreso: date | None = None

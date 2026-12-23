@@ -181,98 +181,96 @@ def _convertir(filas: list[list]) -> tuple[list[SeguimientoIn], list[dict]]:
 
 
 def _es_kactus(filas: list[list]) -> bool:
-    """Detecta si el archivo es un reporte de KactuS (encabezado en fila 2, col 2 = 'Identificación')."""
+    """Detecta reporte KactuS: exige TANTO 'Identificación' COMO 'Tipo Contrato'
+    en alguna de las primeras 5 filas. Un CSV genérico con solo 'Identificación'
+    no activa esta rama."""
     if len(filas) < 2:
         return False
-    for fila in filas[:3]:
-        for celda in fila:
-            if _normalizar(_texto(celda)) in {"identificacion", "identificacion"}:
-                return True
+    for fila in filas[:5]:
+        textos = {_normalizar(_texto(c)) for c in fila}
+        if "identificacion" in textos and "tipo contrato" in textos:
+            return True
     return False
 
 
 def _convertir_kactus(filas: list[list]) -> tuple[list[SeguimientoIn], list[dict]]:
-    """Importa un reporte de KactuS.
+    """Importa un reporte de KactuS (KNmContr).
 
-    Columnas esperadas (0-indexed, la col 0 siempre está vacía en ese reporte):
-      1  Identificación
-      2  Nombres
-      3  Apellidos
-      5  Tipo Contrato  (F=fijo, I=indefinido, L=labor)
-      15 Fecha Vencimiento
-      19 Centro de Trabajo  (ej. "VISE - GIRARDOT")
-      21 Nombre Nivel 2     (ej. "GIRARDOT", "IBAGUÉ", "NEIVA"…) <- zona real
+    Columnas leídas (por nombre, no por posición):
+      Identificación      → cédula
+      Nombres + Apellidos → nombre completo
+      Tipo Contrato       → solo F se importa
+      Fecha Vencimiento   → vence
+      Nombre Nivel 2      → zona (SIEMPRE esta columna; nunca "Centro de Trabajo")
+      Descripción Cargo   → cargo
+      Nro. Contrato       → nro_contrato
+      Fecha Contrato      → ingreso
 
-    Solo se importan los contratos con Tipo = F que tengan fecha de vencimiento.
+    preaviso_entregado siempre None (no tocar el valor existente en la BD).
     """
-    # Buscar la fila de encabezado (la que tenga "Identificación" o "Identificacion")
+    # Buscar la fila de encabezado
     inicio_datos = None
     for i, fila in enumerate(filas):
-        for celda in fila:
-            if _normalizar(_texto(celda)) in {"identificacion"}:
-                inicio_datos = i + 1
-                break
-        if inicio_datos is not None:
+        textos = [_normalizar(_texto(c)) for c in fila]
+        if "identificacion" in textos and "tipo contrato" in textos:
+            inicio_datos = i + 1
             break
     if inicio_datos is None:
-        return [], [{"fila": 1, "detalle": "No se encontró la columna 'Identificación'"}]
+        return [], [{"fila": 1, "detalle": "No se encontró el encabezado de KactuS"}]
 
-    # Mapear columnas por encabezado
     encabezado = filas[inicio_datos - 1]
-    idx = {}
+    idx: dict[str, int] = {}
     for i, c in enumerate(encabezado):
         clave = _normalizar(_texto(c))
-        if clave == "identificacion" and "cedula" not in idx:
-            idx["cedula"] = i
-        elif clave in {"nombres", "nombre"} and "nombres" not in idx:
-            idx["nombres"] = i
-        elif clave in {"apellidos", "apellido"} and "apellidos" not in idx:
-            idx["apellidos"] = i
-        elif clave in {"tipo contrato", "tipo de contrato"} and "tipo" not in idx:
-            idx["tipo"] = i
-        elif clave in {"fecha vencimiento", "fecha de vencimiento", "vencimiento"} and "vence" not in idx:
-            idx["vence"] = i
+        def _set(campo, claves):
+            if campo not in idx and clave in claves:
+                idx[campo] = i
+        _set("cedula",       {"identificacion"})
+        _set("nombres",      {"nombres", "nombre"})
+        _set("apellidos",    {"apellidos", "apellido"})
+        _set("tipo",         {"tipo contrato", "tipo de contrato"})
+        _set("vence",        {"fecha vencimiento", "fecha de vencimiento", "vencimiento"})
+        # Zona: SOLO "Nombre Nivel 2" — nunca "Centro de Trabajo"
+        _set("zona",         {"nombre nivel 2", "nivel 2", "nombre nivel2"})
+        # Campos nuevos
+        _set("cargo",        {"descripcion cargo", "descripcion del cargo", "descripcion del puesto"})
+        _set("nro_contrato", {"nro contrato", "nro. contrato", "numero contrato", "n contrato"})
+        _set("ingreso",      {"fecha contrato", "fecha inicio", "fecha ingreso", "ingreso"})
 
-    # Zona: preferir "Nombre Nivel 2" (ciudad real) si existe, si no usar "Centro de Trabajo"
-    for i, c in enumerate(encabezado):
-        clave = _normalizar(_texto(c))
-        if clave in {"nombre nivel 2", "nivel 2"} and "zona" not in idx:
-            idx["zona"] = i
-        elif clave in {"centro de trabajo", "centro trabajo"} and "zona" not in idx:
-            idx["zona"] = i
-
-    obligatorias = ["cedula", "nombres", "tipo", "vence"]
-    faltantes = [k for k in obligatorias if k not in idx]
+    faltantes = [k for k in ("cedula", "nombres", "tipo", "vence") if k not in idx]
     if faltantes:
-        return [], [{"fila": inicio_datos, "detalle": f"Columnas no encontradas: {', '.join(faltantes)}"}]
+        return [], [{"fila": inicio_datos,
+                     "detalle": f"Columnas KactuS no encontradas: {', '.join(faltantes)}"}]
 
     validas, errores = [], []
     for n, fila in enumerate(filas[inicio_datos:], start=inicio_datos + 1):
-        vacia = all(_texto(c) == "" for c in fila)
-        if vacia:
+        if all(_texto(c) == "" for c in fila):
             continue
         tipo = _normalizar(_texto(fila[idx["tipo"]] if idx["tipo"] < len(fila) else ""))
         if tipo != "f":
-            continue   # solo contratos fijos
+            continue
         try:
             vence = _fecha(fila[idx["vence"]] if idx["vence"] < len(fila) else None)
             if vence is None:
-                continue   # fijo sin fecha de vencimiento: se omite silenciosamente
-            nombres = _texto(fila[idx["nombres"]] if idx["nombres"] < len(fila) else "")
+                continue   # fijo sin fecha: omitir silenciosamente
+            nombres   = _texto(fila[idx["nombres"]]   if idx["nombres"]   < len(fila) else "")
             apellidos = _texto(fila[idx["apellidos"]] if "apellidos" in idx and idx["apellidos"] < len(fila) else "")
             nombre_completo = f"{nombres} {apellidos}".strip()
-            # Limpiar la zona: "VISE - GIRARDOT" -> "GIRARDOT", "IBAGUÉ" -> "IBAGUE"...
             zona_raw = _texto(fila[idx["zona"]] if "zona" in idx and idx["zona"] < len(fila) else "")
-            zona = _limpiar_zona_kactus(zona_raw)
+            zona = _normalizar_zona(zona_raw)
+            nro_raw = _texto(fila[idx["nro_contrato"]] if "nro_contrato" in idx and idx["nro_contrato"] < len(fila) else "")
+            nro = int(re.sub(r"\D", "", nro_raw)) if re.sub(r"\D", "", nro_raw) else None
+            cargo = _texto(fila[idx["cargo"]] if "cargo" in idx and idx["cargo"] < len(fila) else "")
+            ingreso = _fecha(fila[idx["ingreso"]] if "ingreso" in idx and idx["ingreso"] < len(fila) else None)
             fila_ok = SeguimientoIn.model_validate({
-                "cedula": _texto(fila[idx["cedula"]] if idx["cedula"] < len(fila) else ""),
-                "nombre": nombre_completo,
-                "zona": zona,
-                "vence": vence,
-                "preaviso_entregado": False,
-                "cargo": "",
-                "nro_contrato": None,
-                "ingreso": None,
+                "cedula":             _texto(fila[idx["cedula"]] if idx["cedula"] < len(fila) else ""),
+                "nombre":             nombre_completo,
+                "zona":               zona,
+                "vence":              vence,
+                "preaviso_entregado": None,   # no tocar el valor existente
+                "cargo":              cargo,
+                "nro_contrato":       nro,
+                "ingreso":            ingreso,
             })
             validas.append(fila_ok)
         except Exception as e:
@@ -281,35 +279,11 @@ def _convertir_kactus(filas: list[list]) -> tuple[list[SeguimientoIn], list[dict
     return validas, errores
 
 
-def _limpiar_zona_kactus(zona: str) -> str:
-    """Convierte zona KactuS a nombre limpio.
-    'VISE - GIRARDOT' -> 'Girardot', 'IBAGUÉ' -> 'Ibague', etc.
-    """
-    if not zona:
-        return ""
-    # Si tiene " - " tomar la parte después del guion
-    if " - " in zona:
-        zona = zona.split(" - ", 1)[1].strip()
-    # Capitalizar y quitar tildes para estandarizar
-    zona = zona.strip().title()
-    # Correcciones de tildes habituales
-    correcciones = {
-        "Ibague": "Ibague", "Ibagué": "Ibague",
-        "Bogota": "Bogota", "Bogotá": "Bogota",
-        "Bogotá D.C.": "Bogota",
-        "San Sebastian De Mariquita": "Mariquita",
-        "San Sebastián De Mariquita": "Mariquita",
-        "La Dorada": "La Dorada",
-        "Fusagasuga": "Fusagasuga", "Fusagasugá": "Fusagasuga",
-    }
-    return correcciones.get(zona, zona)
-
-
 def leer_archivo(data: bytes, nombre: str = "") -> tuple[list[SeguimientoIn], list[dict]]:
     """Lee el contenido del archivo (bytes) y devuelve (filas válidas, errores por fila).
 
     Detecta automáticamente:
-    - Reportes de KactuS (.xlsx con encabezado 'Identificación')
+    - Reportes de KactuS (encabezado con 'Identificación' + 'Tipo Contrato')
     - Excel o CSV estándar con columnas: Cédula, Nombre, Zona, Vence, Preaviso
     """
     ext = (nombre or "").lower()
@@ -317,3 +291,44 @@ def leer_archivo(data: bytes, nombre: str = "") -> tuple[list[SeguimientoIn], li
     if _es_kactus(filas):
         return _convertir_kactus(filas)
     return _convertir(filas)
+
+
+def _normalizar_zona(zona: str) -> str:
+    """Normaliza el nombre de zona: quita prefijo 'VISE - ', capitaliza título,
+    quita tildes para comparación uniforme.
+    'VISE - GIRARDOT' -> 'Girardot'
+    'IBAGUÉ' -> 'Ibague'
+    'San Sebastián de Mariquita' -> 'Mariquita'
+    """
+    if not zona:
+        return ""
+    if " - " in zona:
+        zona = zona.split(" - ", 1)[1].strip()
+    zona = zona.strip().title()
+    # Tabla de correcciones (título con tilde → sin tilde, o abreviatura)
+    correcciones = {
+        "Ibagué": "Ibague",
+        "Bogotá": "Bogota",
+        "Bogotá D.C.": "Bogota",
+        "San Sebastián De Mariquita": "Mariquita",
+        "San Sebastian De Mariquita": "Mariquita",
+        "Fusagasugá": "Fusagasuga",
+        "Saldaña": "Saldana",
+        "Espinal": "Espinal",
+        "Coello": "Coello",
+        "Melgar": "Melgar",
+        "Pitalito": "Pitalito",
+        "Florencia": "Florencia",
+        "Neiva": "Neiva",
+        "Girardot": "Girardot",
+        "La Dorada": "La Dorada",
+        "La Mesa": "La Mesa",
+    }
+    return correcciones.get(zona, zona)
+
+
+def normalizar_zona_busqueda(zona: str) -> str:
+    """Versión para comparar: quita tildes y pone minúsculas.
+    'Ibagué' == 'Ibague' == 'IBAGUE' todos dan 'ibague'.
+    """
+    return _normalizar(zona)

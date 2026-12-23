@@ -2,3 +2,9 @@
 __pycache__/
 *.pyc
 .venv/
+# Archivos de datos — pueden contener información personal
+*.csv
+*.xlsx
+*.xlsm
+# Excepciones: archivos de ejemplo que sí van al repo
+!ejemplo.csv

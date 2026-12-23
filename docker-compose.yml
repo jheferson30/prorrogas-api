@@ -30,6 +30,7 @@ services:
       DATABASE_URL: postgresql://postgres:postgres@db:5432/prorrogas
       HOST: 0.0.0.0
       PORT: "8000"
+      TZ: America/Bogota
     ports:
       - "127.0.0.1:8000:8000"
 
