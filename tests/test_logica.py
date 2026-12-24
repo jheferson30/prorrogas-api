@@ -85,12 +85,14 @@ def test_clasificar_estados():
 def test_armar_alertas():
     hoy = date(2026, 12, 16)
     filas = [
-        dict(cedula="1", nombre="A", zona="", vence=date(2026, 12, 10), preaviso_entregado=False),
-        dict(cedula="2", nombre="B", zona="", vence=date(2027, 1, 10), preaviso_entregado=False),
-        dict(cedula="3", nombre="C", zona="", vence=date(2026, 12, 30), preaviso_entregado=True),
-        dict(cedula="4", nombre="D", zona="", vence=date(2027, 9, 30), preaviso_entregado=False),
+        dict(cedula="1", nombre="A", zona="", vence=date(2026, 12, 10), preaviso_entregado=False, firmada=False),
+        dict(cedula="2", nombre="B", zona="", vence=date(2027, 1, 10),  preaviso_entregado=False, firmada=False),
+        dict(cedula="3", nombre="C", zona="", vence=date(2026, 12, 30), preaviso_entregado=True,  firmada=False),
+        dict(cedula="4", nombre="D", zona="", vence=date(2027, 9, 30),  preaviso_entregado=False, firmada=False),
     ]
     r = armar_alertas(filas, 90, hoy)
     assert r["resumen"] == {"preaviso_por_entregar": 1, "firmas_en_15_dias": 1, "vencidos": 1}
-    assert [x["nombre"] for x in r["items"]] == ["A", "C", "B"]
+    # A está en vencidos (separado), C y B en items
+    assert [x["nombre"] for x in r["vencidos"]] == ["A"]
+    assert [x["nombre"] for x in r["items"]]    == ["C", "B"]
     assert r["mas_adelante"] == 1
