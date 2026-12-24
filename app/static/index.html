@@ -1,4 +1,4 @@
-<!doctype html>
+﻿<!doctype html>
 <html lang="es">
 <head>
 <meta charset="utf-8">
@@ -106,6 +106,8 @@ td input{padding:6px 8px}
 .chip.bad{background:var(--bad-soft);color:var(--bad)}
 .chip.idle{background:var(--bg);color:var(--muted);border:1px solid var(--line)}
 .chip.firmada{background:var(--accent-soft);color:var(--accent);opacity:.7}
+/* subpestañas alertas */
+#stVencidos[aria-selected="true"]{background:var(--bad);color:#fff}
 .chk{display:flex;gap:8px;align-items:center;font-weight:400;font-size:13px;margin-top:12px}
 .chk input{width:auto}
 .side .chk{margin-top:0}
@@ -240,11 +242,22 @@ td input{padding:6px 8px}
       <div class="tile" id="tileFirma"><b id="tFirma">0</b><span>Cláusulas por firmar en 15 días o menos</span></div>
       <div class="tile" id="tileVenc"><b id="tVenc">0</b><span>Vencidos sin renovar</span></div>
     </div>
-    <div class="bar">
-      <div class="f"><label for="horizonte">Mostrar contratos que vencen en los próximos</label>
-        <select id="horizonte"><option value="35">35 días</option><option value="60">60 días</option><option value="90" selected>90 días</option><option value="180">180 días</option><option value="365">1 año</option></select></div>
-      <span class="hint" id="masAdelante"></span>
+
+    <!-- Subpestañas -->
+    <div style="display:flex;gap:6px;margin:16px 0 12px;flex-wrap:wrap;align-items:center">
+      <div class="tabs" role="tablist" style="flex:1;min-width:0">
+        <button class="tab" id="stPendiente" role="tab" aria-selected="true"  type="button">Pendiente<span class="badge" id="stBadgePend" hidden>0</span></button>
+        <button class="tab" id="stPreaviso"  role="tab" aria-selected="false" type="button">Preaviso entregado<span class="badge" id="stBadgePre" hidden>0</span></button>
+        <button class="tab" id="stFirmada"   role="tab" aria-selected="false" type="button">Firmada</button>
+        <button class="tab" id="stVencidos"  role="tab" aria-selected="false" type="button">Vencidos<span class="badge" id="stBadgeVenc" hidden style="background:var(--bad)">0</span></button>
+      </div>
+      <div class="f" style="margin:0;flex-direction:row;align-items:center;gap:8px">
+        <label for="horizonte" style="font-size:12.5px;white-space:nowrap">Próximos</label>
+        <select id="horizonte" style="width:auto"><option value="35">35 días</option><option value="60">60 días</option><option value="90" selected>90 días</option><option value="180">180 días</option><option value="365">1 año</option></select>
+      </div>
     </div>
+    <span class="hint" id="masAdelante" style="display:block;margin-bottom:10px"></span>
+
     <div class="list" id="alertList"></div>
     <details class="card" id="addCard">
       <summary>Agregar un contrato al seguimiento</summary>
@@ -531,6 +544,13 @@ function el(tag,cls,text){const e=document.createElement(tag);if(cls)e.className
 function dateCell(label,iso,relText,mod){
   const d=el('div',mod||'');d.append(el('span','k',label),el('b','',txt(parse(iso))),el('em','',relText));return d;
 }
+let alertSubTab='pendiente';
+function setSubTab(tab){
+  alertSubTab=tab;
+  const ids={pendiente:'stPendiente',preaviso:'stPreaviso',firmada:'stFirmada',vencidos:'stVencidos'};
+  Object.entries(ids).forEach(([k,v])=>$(v).setAttribute('aria-selected',k===tab?'true':'false'));
+  if(alertData)renderAlerts();
+}
 function renderAlerts(){
   const list=$('alertList');list.textContent='';
   const d=alertData;if(!d)return;
@@ -538,36 +558,37 @@ function renderAlerts(){
   $('tPre').textContent=r.preaviso_por_entregar;$('tFirma').textContent=r.firmas_en_15_dias;$('tVenc').textContent=r.vencidos;
   $('tilePre').className='tile'+(r.preaviso_por_entregar?' warn':'');$('tileVenc').className='tile'+(r.vencidos?' bad':'');
   const urgent=r.preaviso_por_entregar+r.vencidos,b=$('badge');b.textContent=urgent;b.hidden=!urgent;
-
-  // E3: banner de firmas hoy/mañana
   const banner=$('bannerFirmas');
-  const hoyFirman=(d.firmas_hoy||[]).length, mananaFirman=(d.firmas_manana||[]).length;
+  const hoyFirman=(d.firmas_hoy||[]).length,mananaFirman=(d.firmas_manana||[]).length;
   if(hoyFirman||mananaFirman){
     const partes=[];
     if(hoyFirman)partes.push(`<b>${hoyFirman}</b> firma${hoyFirman>1?'n':''} hoy`);
     if(mananaFirman)partes.push(`<b>${mananaFirman}</b> firma${mananaFirman>1?'n':''} mañana`);
     banner.innerHTML='🖊️ '+partes.join(' · ');banner.hidden=false;
   } else {banner.hidden=true;}
-
   $('masAdelante').textContent=d.mas_adelante?`${d.mas_adelante} ${d.mas_adelante===1?'contrato vence':'contratos vencen'} más adelante`:'';
-
-  // E1: vencidos SIEMPRE visibles arriba
-  const vencidos = d.vencidos || [];
-  if(vencidos.length){
-    const sec=el('div','');
-    const tit=el('p','hint');tit.style.cssText='margin:0 0 6px;font-weight:600;color:var(--bad)';
-    tit.textContent=`⚠️ Vencidos sin renovar (${vencidos.length}) — sin preaviso se entienden renovados por el mismo período`;
-    sec.append(tit);
-    vencidos.forEach(it=>sec.append(renderAlertItem(it)));
-    list.append(sec);
-  }
-
-  const items = d.items || [];
-  if(!items.length && !vencidos.length){
-    const e=el('div','empty');
-    if(!d.mas_adelante){e.append(el('strong','','Aún no hay contratos en seguimiento'),document.createTextNode('Cuando descargues una prórroga quedará aquí con sus fechas, o agrega uno abajo.'))}
-    else{e.append(el('strong','','Nada por atender en este periodo'),document.createTextNode('Ningún contrato vence en los próximos '+d.dias+' días.'))}
-    list.append(e);return;
+  const todos=(d.items||[]).concat(d.vencidos||[]);
+  const nPend=todos.filter(x=>!x.preaviso_entregado&&!x.firmada&&x.clase!=='bad').length;
+  const nPre =todos.filter(x=>x.preaviso_entregado&&!x.firmada).length;
+  const nVenc=(d.vencidos||[]).length;
+  $('stBadgePend').textContent=nPend;$('stBadgePend').hidden=!nPend;
+  $('stBadgePre').textContent=nPre;$('stBadgePre').hidden=!nPre;
+  $('stBadgeVenc').textContent=nVenc;$('stBadgeVenc').hidden=!nVenc;
+  let items=[];
+  const msgVacio=(t,s)=>{const e=el('div','empty');e.append(el('strong','',t),document.createTextNode(s));list.append(e);};
+  if(alertSubTab==='vencidos'){
+    items=d.vencidos||[];
+    if(!items.length){msgVacio('Sin vencidos ✅',' No hay contratos vencidos sin renovar.');return;}
+  } else if(alertSubTab==='pendiente'){
+    items=(d.items||[]).filter(x=>!x.preaviso_entregado&&!x.firmada);
+    if(!items.length&&!(d.vencidos||[]).length&&!d.mas_adelante){msgVacio('Aún no hay contratos en seguimiento','');return;}
+    if(!items.length){msgVacio('Todo al día ✅',' No hay contratos con preaviso pendiente.');return;}
+  } else if(alertSubTab==='preaviso'){
+    items=(d.items||[]).filter(x=>x.preaviso_entregado&&!x.firmada);
+    if(!items.length){msgVacio('Sin pendientes de firma',' Ningún contrato tiene el preaviso entregado esperando firma.');return;}
+  } else if(alertSubTab==='firmada'){
+    items=todos.filter(x=>x.firmada);
+    if(!items.length){msgVacio('Sin firmadas',' Ningún contrato ha sido marcado como firmado en este período.');return;}
   }
   items.forEach(it=>list.append(renderAlertItem(it)));
 }
@@ -981,6 +1002,10 @@ async function init(){
   $('tabGen').addEventListener('click',()=>showTab('gen'));
   $('tabAlert').addEventListener('click',()=>showTab('alert'));
   $('tabDB').addEventListener('click',()=>showTab('db'));
+  $('stPendiente').addEventListener('click',()=>setSubTab('pendiente'));
+  $('stPreaviso').addEventListener('click',()=>setSubTab('preaviso'));
+  $('stFirmada').addEventListener('click',()=>setSubTab('firmada'));
+  $('stVencidos').addEventListener('click',()=>setSubTab('vencidos'));
   $('dbBuscar').addEventListener('input',renderDB);
   $('dbFiltroZona').addEventListener('change',renderDB);
   $('dbFiltroActivo').addEventListener('change',refreshDB);
