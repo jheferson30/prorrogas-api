@@ -81,7 +81,7 @@ def armar_alertas(filas: list[dict], dias: int, hoy: date) -> dict:
             # Si no tiene fecha (registros anteriores), mostrar igual
             firmados_recientes.append(f)
 
-    firmados_recientes.sort(key=lambda x: (x.get("fecha_firmada") or date.min), reverse=True)
+    firmados_recientes.sort(key=lambda x: str(x.get("fecha_firmada") or ""), reverse=True)
 
     mas_adelante = sum(
         1 for f in filas
