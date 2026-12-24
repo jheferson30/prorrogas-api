@@ -616,7 +616,10 @@ function renderAlertItem(it){
   // E2: Firmada
   const chkF=el('label','chk'),cbF=document.createElement('input');cbF.type='checkbox';cbF.checked=!!it.firmada;
   cbF.addEventListener('change',async()=>{
-    try{await api('/seguimiento/'+it.cedula+'/firmada',{method:'PATCH',body:JSON.stringify({entregado:cbF.checked})});refreshAlertas()}
+    try{await api('/seguimiento/'+it.cedula+'/firmada',{method:'PATCH',body:JSON.stringify({entregado:cbF.checked})});
+      if(cbF.checked)setSubTab('firmada');
+      else refreshAlertas();
+    }
     catch(e){cbF.checked=!cbF.checked;$('storeNote').textContent=e.message}});
   chkF.append(cbF,document.createTextNode('Cláusula firmada'));
 
