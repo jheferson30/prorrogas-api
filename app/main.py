@@ -377,7 +377,8 @@ def crear_app(repo=None) -> Starlette:
         middleware=[
             Middleware(
                 TrustedHostMiddleware,
-                allowed_hosts=["localhost", "127.0.0.1", "::1"],
+                allowed_hosts=["localhost", "127.0.0.1", "::1",
+                                "localhost:8000", "127.0.0.1:8000", "::1:8000"],
             ),
         ],
     )
