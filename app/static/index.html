@@ -689,7 +689,7 @@ let dbDatos=[], dbProrrogasCache={};
 async function refreshDB(){
   try{
     const activo=$('dbFiltroActivo').value;
-    const url='/api/funcionarios'+(activo==='0'?'?activos=false':'');
+    const url='/funcionarios'+(activo==='0'?'?activos=false':'');
     dbDatos=await api(url);
     // Prorrogas por persona (en paralelo, máx 5 a la vez para no saturar)
     const cedulas=[...new Set(dbDatos.map(f=>f.cedula))];
