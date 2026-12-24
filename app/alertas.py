@@ -37,26 +37,19 @@ def clasificar(vence: date, preaviso_entregado: bool, hoy: date,
 
 
 def armar_alertas(filas: list[dict], dias: int, hoy: date) -> dict:
-    """filas: registros de seguimiento.
-
-    Devuelve:
-      - vencidos:     SIEMPRE visibles, fuera del filtro de horizonte (E1)
-      - items:        contratos dentro del horizonte que no están firmados
-      - firmas_hoy:   los que firman hoy o mañana (para el banner E3)
-    """
+    """filas: registros de seguimiento."""
     vencidos = []
     dentro   = []
     firmados = []
 
     for f in filas:
         firmada = f.get("firmada", False)
-        c = clasificar(f["vence"], f["preaviso_entregado"], hoy,
-                       firmada=firmada)
+        c = clasificar(f["vence"], f["preaviso_entregado"], hoy, firmada=firmada)
         fila = {**f, **c}
         if firmada:
             firmados.append(fila)
         elif c["clase"] == "bad":
-            vencidos.append(fila)          # vencidos siempre visibles (E1)
+            vencidos.append(fila)
         elif c["dias_vence"] <= dias:
             dentro.append(fila)
 
@@ -65,9 +58,30 @@ def armar_alertas(filas: list[dict], dias: int, hoy: date) -> dict:
 
     todos_activos = vencidos + dentro
 
-    # E3: firmas hoy y mañana (banner de urgencia)
-    firmas_hoy     = [x for x in todos_activos if x["dias_firma"] == 0]
-    firmas_manana  = [x for x in todos_activos if x["dias_firma"] == 1]
+    firmas_hoy    = [x for x in todos_activos if x["dias_firma"] == 0]
+    firmas_manana = [x for x in todos_activos if x["dias_firma"] == 1]
+
+    # Firmados en los últimos 30 días
+    firmados_recientes = []
+    for f in firmados:
+        fecha_f = f.get("fecha_firmada")
+        if fecha_f:
+            # fecha_firmada puede ser datetime o string
+            from datetime import datetime as _dt
+            if hasattr(fecha_f, "date"):
+                df = fecha_f.date()
+            else:
+                try:
+                    df = _dt.fromisoformat(str(fecha_f)).date()
+                except Exception:
+                    df = hoy
+            if (hoy - df).days <= 30:
+                firmados_recientes.append(f)
+        else:
+            # Si no tiene fecha (registros anteriores), mostrar igual
+            firmados_recientes.append(f)
+
+    firmados_recientes.sort(key=lambda x: (x.get("fecha_firmada") or ""), reverse=True)
 
     mas_adelante = sum(
         1 for f in filas
@@ -85,9 +99,10 @@ def armar_alertas(filas: list[dict], dias: int, hoy: date) -> dict:
                                          if x["dias_vence"] >= 0 and x["dias_firma"] <= 15),
             "vencidos":              len(vencidos),
         },
-        "vencidos":      vencidos,       # E1: siempre visibles
-        "items":         dentro,         # dentro del horizonte
-        "firmas_hoy":    firmas_hoy,     # E3: banner
-        "firmas_manana": firmas_manana,  # E3: banner
-        "mas_adelante":  mas_adelante,
+        "vencidos":          vencidos,
+        "items":             dentro,
+        "firmados_recientes": firmados_recientes,
+        "firmas_hoy":        firmas_hoy,
+        "firmas_manana":     firmas_manana,
+        "mas_adelante":      mas_adelante,
     }

@@ -587,8 +587,8 @@ function renderAlerts(){
     items=(d.items||[]).filter(x=>x.preaviso_entregado&&!x.firmada);
     if(!items.length){msgVacio('Sin pendientes de firma',' Ningún contrato tiene el preaviso entregado esperando firma.');return;}
   } else if(alertSubTab==='firmada'){
-    items=todos.filter(x=>x.firmada);
-    if(!items.length){msgVacio('Sin firmadas',' Ningún contrato ha sido marcado como firmado en este período.');return;}
+    items=d.firmados_recientes||[];
+    if(!items.length){msgVacio('Sin firmadas en los últimos 30 días',' Cuando marques una cláusula como firmada aparecerá aquí.');return;}
   }
   items.forEach(it=>list.append(renderAlertItem(it)));
 }

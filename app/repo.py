@@ -79,7 +79,7 @@ class PgRepo:
         with self.pool.connection() as conn:
             return conn.execute(
                 """SELECT cedula, nombre, zona, vence, preaviso_entregado,
-                          cargo, nro_contrato, ingreso, firmada
+                          cargo, nro_contrato, ingreso, firmada, fecha_firmada
                    FROM seguimiento ORDER BY vence, nombre"""
             ).fetchall()
 
@@ -190,11 +190,14 @@ class PgRepo:
         with self.pool.connection() as conn:
             return conn.execute(
                 """
-                UPDATE seguimiento SET firmada = %s, actualizado = now()
-                WHERE cedula = %s
-                RETURNING cedula, nombre, zona, vence, preaviso_entregado, firmada
+                UPDATE seguimiento
+                   SET firmada       = %s,
+                       fecha_firmada = CASE WHEN %s THEN now() ELSE NULL END,
+                       actualizado   = now()
+                 WHERE cedula = %s
+                RETURNING cedula, nombre, zona, vence, preaviso_entregado, firmada, fecha_firmada
                 """,
-                (firmada, cedula),
+                (firmada, firmada, cedula),
             ).fetchone()
 
     def borrar_seguimiento(self, cedula: str) -> bool:
