@@ -616,9 +616,9 @@ function renderAlertItem(it){
   // E2: Firmada
   const chkF=el('label','chk'),cbF=document.createElement('input');cbF.type='checkbox';cbF.checked=!!it.firmada;
   cbF.addEventListener('change',async()=>{
-    try{await api('/seguimiento/'+it.cedula+'/firmada',{method:'PATCH',body:JSON.stringify({entregado:cbF.checked})});
-      if(cbF.checked)setSubTab('firmada');
-      else refreshAlertas();
+    try{
+      await api('/seguimiento/'+it.cedula+'/firmada',{method:'PATCH',body:JSON.stringify({entregado:cbF.checked})});
+      await refreshAlertas();  // refresca datos — la tarjeta desaparece de la subpestaña actual
     }
     catch(e){cbF.checked=!cbF.checked;$('storeNote').textContent=e.message}});
   chkF.append(cbF,document.createTextNode('Cláusula firmada'));
