@@ -819,6 +819,12 @@ function filaDB(f){
   });
   tdEst.append(chip);tr.append(tdEst);
 
+  // Botón Editar (modal)
+  const tdEdit=document.createElement('td');
+  const btnEdit=el('button','btn sm ghost','Editar');btnEdit.type='button';
+  btnEdit.addEventListener('click',()=>abrirModalEditar(f));
+  tdEdit.append(btnEdit);tr.append(tdEdit);
+
   // Botón Preparar prórroga
   const tdBtn=document.createElement('td');
   const btnPre=el('button','btn sm','Preparar prórroga');btnPre.type='button';
@@ -829,6 +835,91 @@ function filaDB(f){
   });
   tdBtn.append(btnPre);tr.append(tdBtn);
   return tr;
+}
+
+/* ---------- modal editar funcionario ---------- */
+function abrirModalEditar(f){
+  // Quitar modal previo si existe
+  const prev=document.getElementById('modalEditar');if(prev)prev.remove();
+
+  const overlay=document.createElement('div');overlay.id='modalEditar';
+  overlay.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:1000;display:flex;align-items:center;justify-content:center;padding:16px';
+
+  const box=document.createElement('div');
+  box.style.cssText='background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:24px;width:100%;max-width:560px;max-height:90vh;overflow-y:auto';
+
+  const titulo=el('h2','','Editar funcionario');titulo.style.cssText='margin:0 0 18px;font-size:16px';
+  box.append(titulo);
+
+  const campos=[
+    {id:'ef_nombre',    label:'Nombre completo', tipo:'text',   valor:f.nombre||'',                upper:true},
+    {id:'ef_cargo',     label:'Cargo',            tipo:'text',   valor:f.cargo||''},
+    {id:'ef_zona',      label:'Zona',             tipo:'text',   valor:f.zona||''},
+    {id:'ef_ingreso',   label:'Fecha de ingreso', tipo:'date',   valor:f.fecha_ingreso||''},
+    {id:'ef_vence',     label:'Vence el',         tipo:'date',   valor:f.vence||''},
+    {id:'ef_nro',       label:'N° de contrato',   tipo:'number', valor:f.nro_contrato!=null?String(f.nro_contrato):''},
+  ];
+
+  const grid=document.createElement('div');
+  grid.style.cssText='display:grid;grid-template-columns:1fr 1fr;gap:12px';
+  campos.forEach(c=>{
+    const wrap=document.createElement('div');wrap.style.cssText='display:flex;flex-direction:column;gap:4px';
+    const lbl=document.createElement('label');lbl.textContent=c.label;lbl.style.cssText='font-size:12.5px;font-weight:500';
+    const inp=document.createElement('input');inp.type=c.tipo;inp.id=c.id;inp.value=c.valor;
+    inp.style.cssText='padding:7px 10px;border-radius:7px;border:1px solid var(--line);background:var(--bg);color:var(--fg);font:inherit';
+    if(c.upper)inp.addEventListener('input',e=>{const p=e.target.selectionStart;e.target.value=e.target.value.toUpperCase();e.target.setSelectionRange(p,p)});
+    wrap.append(lbl,inp);grid.append(wrap);
+  });
+  box.append(grid);
+
+  // Estado activo
+  const wrapAct=document.createElement('div');wrapAct.style.cssText='display:flex;align-items:center;gap:10px;margin-top:14px';
+  const cbAct=document.createElement('input');cbAct.type='checkbox';cbAct.id='ef_activo';cbAct.checked=f.activo!==false;
+  const lblAct=document.createElement('label');lblAct.htmlFor='ef_activo';lblAct.textContent='Funcionario activo';lblAct.style.fontSize='13px';
+  wrapAct.append(cbAct,lblAct);box.append(wrapAct);
+
+  // Mensaje de error/éxito
+  const mMsg=el('div','msg');mMsg.style.marginTop='10px';box.append(mMsg);
+
+  // Botones
+  const acciones=document.createElement('div');acciones.style.cssText='display:flex;gap:8px;margin-top:18px;justify-content:flex-end';
+  const btnCancelar=el('button','btn','Cancelar');btnCancelar.type='button';
+  btnCancelar.addEventListener('click',()=>overlay.remove());
+
+  const btnGuardar=el('button','btn primary','Guardar cambios');btnGuardar.type='button';
+  btnGuardar.addEventListener('click',async()=>{
+    btnGuardar.disabled=true;mMsg.textContent='Guardando…';mMsg.className='msg';
+    const patch={
+      nombre:   document.getElementById('ef_nombre').value.trim().toUpperCase(),
+      cargo:    document.getElementById('ef_cargo').value.trim(),
+      zona:     document.getElementById('ef_zona').value.trim(),
+      fecha_ingreso: document.getElementById('ef_ingreso').value||null,
+      vence:    document.getElementById('ef_vence').value||null,
+      nro_contrato: document.getElementById('ef_nro').value?+document.getElementById('ef_nro').value:null,
+      activo:   document.getElementById('ef_activo').checked,
+    };
+    try{
+      const r=await fetch('/api/funcionarios/'+f.cedula.replace(/\D/g,''),{
+        method:'PATCH',
+        headers:{'Content-Type':'application/json'},
+        body:JSON.stringify(patch)
+      });
+      if(!r.ok){const j=await r.json();throw new Error(j.detail||'Error al guardar')}
+      mMsg.textContent='✅ Guardado correctamente.';mMsg.className='msg ok';
+      await refreshDB();
+      setTimeout(()=>overlay.remove(),800);
+    }catch(e){
+      mMsg.textContent='❌ '+e.message;mMsg.className='msg err';
+      btnGuardar.disabled=false;
+    }
+  });
+
+  acciones.append(btnCancelar,btnGuardar);box.append(acciones);
+  overlay.append(box);
+  document.body.append(overlay);
+  // Cerrar al clic en el overlay (fuera del box)
+  overlay.addEventListener('click',e=>{if(e.target===overlay)overlay.remove()});
+  document.getElementById('ef_nombre').focus();
 }
 
 /* ---------- arranque ---------- */
