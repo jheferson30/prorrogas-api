@@ -223,6 +223,8 @@ td input{padding:6px 8px}
             <button class="btn sm" data-doc="preaviso" type="button">Descargar</button></li>
           <li><div><b>Otro sí</b><span id="sOtro">Preaviso de 25 días del trabajador</span></div>
             <button class="btn sm" data-doc="trabajador" type="button">Descargar</button></li>
+          <li hidden><div><b>Contrato a 1 año</b><span>Contrato término fijo 12 meses</span></div>
+            <button class="btn sm" data-doc="contrato_1_ano" type="button">Descargar</button></li>
         </ul>
         <label class="chk"><input type="checkbox" id="registrar" checked> Registrar en Alertas al descargar</label>
         <div class="actions">
@@ -624,7 +626,10 @@ function renderAlertItem(it){
   chkF.append(cbF,document.createTextNode('Cláusula firmada'));
 
   const btns=el('div','btns');
-  const prep=el('button','btn sm','Preparar prórroga');prep.type='button';prep.addEventListener('click',()=>prepararDesde(it));
+  const nProrr=dbProrrogasCache[it.cedula]??0;
+  const es1ano=typeof nProrr==='number'&&nProrr>=5;
+  const prep=el('button','btn sm',es1ano?'Preparar contrato':'Preparar prórroga');prep.type='button';
+  prep.addEventListener('click',()=>prepararDesde(it,es1ano));
   const del=el('button','btn sm ghost','Quitar');del.type='button';
   del.addEventListener('click',async()=>{
     if(del.dataset.ask){try{await api('/seguimiento/'+it.cedula,{method:'DELETE'});refreshAlertas()}catch(e){del.textContent='No se pudo quitar'}}
@@ -632,13 +637,44 @@ function renderAlertItem(it){
   btns.append(prep,del);side.append(chk,chkF,btns);
   a.append(who,dates,side);return a;
 }
-function prepararDesde(it){
+function prepararDesde(it, es1ano){
   showTab('gen');
   $('nombre').value=it.nombre||'';$('cedula').value=fmtCedula(it.cedula||'');
   if(it.nro_contrato)$('numcontrato').value=String(it.nro_contrato);
   const zi=zonas.findIndex(z=>z.zona===it.zona);$('zona').value=zi>=0?String(zi):'';renderCenter();
-  $('vencActual').value=it.vence;recalcFromVenc();
-  msg('Datos cargados desde Alertas. Revisa y descarga.','ok');window.scrollTo(0,0);
+  $('vencActual').value=it.vence;
+  if(es1ano){
+    $('meses').value='12';
+    $('meses').disabled=true;
+    // Mostrar aviso 1 año
+    const av=$('aviso1ano');if(av)av.hidden=false;
+  } else {
+    $('meses').disabled=false;
+    const av=$('aviso1ano');if(av)av.hidden=true;
+  }
+  recalcFromVenc();
+  // Ocultar o mostrar documentos según tipo
+  _ajustarDocumentos(es1ano);
+  msg(es1ano?'Contrato a 1 año: duración fija 12 meses. Genera el contrato y el preaviso.':
+             'Datos cargados desde Alertas. Revisa y descarga.','ok');
+  window.scrollTo(0,0);
+}
+
+function _ajustarDocumentos(es1ano){
+  // Tarjetas de documentos individuales
+  const docItems=document.querySelectorAll('[data-doc]');
+  docItems.forEach(btn=>{
+    const li=btn.closest('li');if(!li)return;
+    if(es1ano){
+      // Solo mostrar preaviso y contrato_1_ano; ocultar renov y trabajador
+      li.hidden = btn.dataset.doc==='renov' || btn.dataset.doc==='trabajador';
+    } else {
+      li.hidden = btn.dataset.doc==='contrato_1_ano';
+    }
+  });
+  // Botón zip
+  const btnZip=$('dlAll');
+  if(btnZip)btnZip.textContent=es1ano?'Descargar contrato a 1 año + preaviso (.zip)':'Descargar los 3 (.zip)';
 }
 async function addSeguimiento(){
   const nombre=$('aNombre').value.trim().toUpperCase(),cedula=$('aCedula').value.trim(),v=$('aVence').value;
@@ -996,7 +1032,10 @@ async function init(){
   $('dlAll').addEventListener('click',()=>descargar('zip'));
   $('limpiar').addEventListener('click',()=>{
     ['nombre','cedula','numcontrato','vencActual','fContrato','fInicio','fNuevo','fPreaviso','fFirma'].forEach(id=>$(id).value='');
-    $('meses').value='6';$('diasPre').value=String(PRE_DIAS);msg('');refresh()});
+    $('meses').value='6';$('meses').disabled=false;$('diasPre').value=String(PRE_DIAS);
+    const av=$('aviso1ano');if(av)av.hidden=true;
+    _ajustarDocumentos(false);
+    msg('');refresh()});
   $('ejemplo').addEventListener('click',()=>{
     $('nombre').value='NOMBRE EJEMPLO APELLIDO';$('cedula').value='1.000.000.001';
     $('vencActual').value='2026-10-28';$('fContrato').value='2025-10-29';$('meses').value='6';
