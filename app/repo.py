@@ -304,11 +304,41 @@ class PgRepo:
             fila = conn.execute(
                 """
                 SELECT COUNT(*) AS n FROM contratos_prorrogas
-                WHERE cedula = %s AND tipo IN ('prorroga', 'contrato_1_ano')
+                WHERE cedula = %s AND tipo IN ('prorroga', 'contrato_1_ano', 'prorroga_previa')
                 """,
                 (cedula,),
             ).fetchone()
             return fila["n"] if fila else 0
+
+    def ajustar_prorrogas_previas(self, cedula: str, cantidad: int) -> None:
+        """Ajusta el número de eventos de prórrogas previas cargadas manualmente.
+        Borra los eventos tipo 'prorroga_previa' y crea 'cantidad' nuevos con fechas ficticias.
+        Los eventos reales (tipo 'prorroga') no se tocan."""
+        from datetime import date, timedelta
+        with self.pool.connection() as conn:
+            with conn.transaction():
+                conn.execute(
+                    "DELETE FROM contratos_prorrogas WHERE cedula = %s AND tipo = 'prorroga_previa'",
+                    (cedula,),
+                )
+                if cantidad > 0:
+                    # Crear eventos ficticios con fechas en el pasado
+                    hoy = date.today()
+                    with conn.cursor() as cur:
+                        cur.executemany(
+                            """
+                            INSERT INTO contratos_prorrogas
+                                (cedula, numero_evento, tipo, fecha_inicio, fecha_fin, duracion_meses)
+                            VALUES (%s, %s, 'prorroga_previa', %s, %s, 6)
+                            ON CONFLICT (cedula, fecha_fin) DO NOTHING
+                            """,
+                            [
+                                (cedula, i,
+                                 hoy - timedelta(days=365*(cantidad-i)),
+                                 hoy - timedelta(days=365*(cantidad-i)-180))
+                                for i in range(cantidad)
+                            ],
+                        )
 
     def historial_funcionario(self, cedula: str) -> list[dict]:
         """Devuelve todos los eventos contractuales ordenados cronológicamente."""
@@ -548,7 +578,20 @@ class MemoryRepo:
     def contar_prorrogas(self, cedula):
         self._contratos = getattr(self, "_contratos", [])
         return sum(1 for c in self._contratos
-                   if c["cedula"] == cedula and c["tipo"] in ("prorroga", "contrato_1_ano"))
+                   if c["cedula"] == cedula and c["tipo"] in ("prorroga", "contrato_1_ano", "prorroga_previa"))
+
+    def ajustar_prorrogas_previas(self, cedula, cantidad):
+        from datetime import date, timedelta
+        self._contratos = getattr(self, "_contratos", [])
+        self._contratos = [c for c in self._contratos if not (c["cedula"]==cedula and c["tipo"]=="prorroga_previa")]
+        hoy = date.today()
+        for i in range(cantidad):
+            self._contratos.append(dict(
+                cedula=cedula, numero_evento=i, tipo="prorroga_previa",
+                fecha_inicio=hoy-timedelta(days=365*(cantidad-i)),
+                fecha_fin=hoy-timedelta(days=365*(cantidad-i)-180),
+                duracion_meses=6, nro_contrato=None, preaviso_entregado=False,
+            ))
 
     def historial_funcionario(self, cedula):
         self._contratos = getattr(self, "_contratos", [])

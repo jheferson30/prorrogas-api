@@ -355,10 +355,20 @@ async def funcionario_actualizar(request: Request):
             cedula, seg["nombre"], seg["zona"], vence_date,
             seg["preaviso_entregado"], seg.get("cargo",""), nuevo_nro, seg.get("ingreso")
         )
-    # Devolver fila actualizada
+    # Actualizar número de prórrogas previas si viene el campo
+    if "prorrogas_previas" in datos:
+        nuevas = int(datos["prorrogas_previas"])
+        actuales = await run_in_threadpool(repo.contar_prorrogas, cedula)
+        if nuevas != actuales:
+            # Estrategia: borrar todos y recriar la cantidad indicada con fechas ficticias
+            # (solo cambia el contador — las fechas reales se cargarán desde el historial real)
+            await run_in_threadpool(repo.ajustar_prorrogas_previas, cedula, nuevas)
+            dbProrrogasCache_key = cedula  # marcar para refrescar en el cliente
     func2 = await run_in_threadpool(repo.obtener_funcionario, cedula)
     seg2  = await run_in_threadpool(repo.obtener_seguimiento, cedula) or {}
-    return _Json({**func2, "vence": seg2.get("vence"), "nro_contrato": seg2.get("nro_contrato")})
+    total = await run_in_threadpool(repo.contar_prorrogas, cedula)
+    return _Json({**func2, "vence": seg2.get("vence"), "nro_contrato": seg2.get("nro_contrato"),
+                  "total_prorrogas": total})
 
 
 async def funcionario_ficha(request: Request):

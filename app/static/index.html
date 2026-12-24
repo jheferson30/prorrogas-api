@@ -858,6 +858,8 @@ function abrirModalEditar(f){
     {id:'ef_ingreso',   label:'Fecha de ingreso', tipo:'date',   valor:f.fecha_ingreso||''},
     {id:'ef_vence',     label:'Vence el',         tipo:'date',   valor:f.vence||''},
     {id:'ef_nro',       label:'N° de contrato',   tipo:'number', valor:f.nro_contrato!=null?String(f.nro_contrato):''},
+    {id:'ef_prorrogas', label:'Prórrogas previas', tipo:'select', valor:String(dbProrrogasCache[f.cedula]??0),
+     opciones:['0','1','2','3','4','5 (contrato 1 año)','6+']},
   ];
 
   const grid=document.createElement('div');
@@ -865,10 +867,29 @@ function abrirModalEditar(f){
   campos.forEach(c=>{
     const wrap=document.createElement('div');wrap.style.cssText='display:flex;flex-direction:column;gap:4px';
     const lbl=document.createElement('label');lbl.textContent=c.label;lbl.style.cssText='font-size:12.5px;font-weight:500';
-    const inp=document.createElement('input');inp.type=c.tipo;inp.id=c.id;inp.value=c.valor;
-    inp.style.cssText='padding:7px 10px;border-radius:7px;border:1px solid var(--line);background:var(--bg);color:var(--fg);font:inherit';
-    if(c.upper)inp.addEventListener('input',e=>{const p=e.target.selectionStart;e.target.value=e.target.value.toUpperCase();e.target.setSelectionRange(p,p)});
-    wrap.append(lbl,inp);grid.append(wrap);
+    let inp;
+    if(c.tipo==='select'){
+      inp=document.createElement('select');inp.id=c.id;
+      inp.style.cssText='padding:7px 10px;border-radius:7px;border:1px solid var(--line);background:var(--bg);color:var(--fg);font:inherit';
+      c.opciones.forEach(o=>{
+        const opt=document.createElement('option');opt.value=o.split(' ')[0];opt.textContent=o;
+        if(o.startsWith(c.valor))opt.selected=true;
+        inp.append(opt);
+      });
+      // Aviso cuando se elige ≥5
+      const aviso=el('span','hint');aviso.style.cssText='font-size:11.5px;color:var(--warn)';
+      aviso.textContent=+c.valor>=5?'Próxima será contrato a 1 año':'';
+      inp.addEventListener('change',()=>{
+        aviso.textContent=+inp.value>=5?'Próxima será contrato a 1 año':'';
+      });
+      wrap.append(lbl,inp,aviso);
+    } else {
+      inp=document.createElement('input');inp.type=c.tipo;inp.id=c.id;inp.value=c.valor;
+      inp.style.cssText='padding:7px 10px;border-radius:7px;border:1px solid var(--line);background:var(--bg);color:var(--fg);font:inherit';
+      if(c.upper)inp.addEventListener('input',e=>{const p=e.target.selectionStart;e.target.value=e.target.value.toUpperCase();e.target.setSelectionRange(p,p)});
+      wrap.append(lbl,inp);
+    }
+    grid.append(wrap);
   });
   box.append(grid);
 
@@ -897,6 +918,7 @@ function abrirModalEditar(f){
       vence:    document.getElementById('ef_vence').value||null,
       nro_contrato: document.getElementById('ef_nro').value?+document.getElementById('ef_nro').value:null,
       activo:   document.getElementById('ef_activo').checked,
+      prorrogas_previas: +document.getElementById('ef_prorrogas').value,
     };
     try{
       const r=await fetch('/api/funcionarios/'+f.cedula.replace(/\D/g,''),{
