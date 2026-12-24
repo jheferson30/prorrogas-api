@@ -237,9 +237,10 @@ class PgRepo:
                     tipo_contrato = EXCLUDED.tipo_contrato,
                     activo        = EXCLUDED.activo,
                     actualizado   = now()
+                RETURNING *
                 """,
                 (cedula, nombre, cargo, zona, fecha_ingreso, tipo_contrato, activo),
-            )
+            ).fetchone()
 
     def obtener_funcionario(self, cedula: str) -> dict | None:
         with self.pool.connection() as conn:

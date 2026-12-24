@@ -295,7 +295,70 @@ async def inicio(request: Request):
 # --- funcionarios (Bloque C) ---
 async def funcionarios_listar(request: Request):
     solo_activos = request.query_params.get("activos", "true").lower() != "false"
-    return _Json(await run_in_threadpool(_repo(request).listar_funcionarios, solo_activos))
+    repo = _repo(request)
+    funcs = await run_in_threadpool(repo.listar_funcionarios, solo_activos)
+    # Cruzar con seguimiento para agregar vence y nro_contrato
+    segs = {s["cedula"]: s for s in await run_in_threadpool(repo.listar_seguimiento)}
+    resultado = []
+    for f in funcs:
+        seg = segs.get(f["cedula"], {})
+        resultado.append({
+            **f,
+            "vence":        seg.get("vence"),
+            "nro_contrato": seg.get("nro_contrato") or f.get("nro_contrato"),
+        })
+    return _Json(resultado)
+
+
+async def funcionario_actualizar(request: Request):
+    """Edición inline desde la tabla de Base de datos."""
+    cedula = re.sub(r"\D", "", request.path_params["cedula"])
+    repo = _repo(request)
+    try:
+        datos = await request.json()
+    except Exception:
+        raise HTTPException(400, "El cuerpo debe ser JSON válido")
+
+    # Actualizar funcionarios
+    campos_func = ("nombre", "cargo", "zona", "fecha_ingreso")
+    func = await run_in_threadpool(repo.obtener_funcionario, cedula)
+    if func is None:
+        raise HTTPException(404, "Funcionario no encontrado")
+    nuevo_nombre   = str(datos.get("nombre", func["nombre"])).strip().upper() or func["nombre"]
+    nuevo_cargo    = str(datos.get("cargo",  func["cargo"]  or "")).strip()
+    nueva_zona     = str(datos.get("zona",   func["zona"]   or "")).strip()
+    nuevo_ingreso  = datos.get("fecha_ingreso") or func.get("fecha_ingreso")
+    await run_in_threadpool(
+        repo.guardar_funcionario,
+        cedula, nuevo_nombre, nuevo_cargo, nueva_zona, nuevo_ingreso
+    )
+
+    # Actualizar seguimiento si viene vence o nro_contrato
+    seg = await run_in_threadpool(repo.obtener_seguimiento, cedula)
+    if seg and ("vence" in datos or "nro_contrato" in datos):
+        nuevo_vence = datos.get("vence") or str(seg["vence"])
+        nuevo_nro   = datos.get("nro_contrato")
+        if nuevo_nro is not None:
+            try:
+                nuevo_nro = int(str(nuevo_nro).strip()) if str(nuevo_nro).strip() else None
+            except ValueError:
+                nuevo_nro = seg.get("nro_contrato")
+        else:
+            nuevo_nro = seg.get("nro_contrato")
+        from datetime import date as _date
+        try:
+            vence_date = _date.fromisoformat(str(nuevo_vence))
+        except Exception:
+            vence_date = seg["vence"]
+        await run_in_threadpool(
+            repo.guardar_seguimiento,
+            cedula, seg["nombre"], seg["zona"], vence_date,
+            seg["preaviso_entregado"], seg.get("cargo",""), nuevo_nro, seg.get("ingreso")
+        )
+    # Devolver fila actualizada
+    func2 = await run_in_threadpool(repo.obtener_funcionario, cedula)
+    seg2  = await run_in_threadpool(repo.obtener_seguimiento, cedula) or {}
+    return _Json({**func2, "vence": seg2.get("vence"), "nro_contrato": seg2.get("nro_contrato")})
 
 
 async def funcionario_ficha(request: Request):
@@ -365,6 +428,7 @@ def crear_app(repo=None) -> Starlette:
         Route("/api/prorrogas/numero/{cedula}", numero_prorrogas, methods=["GET"]),
         Route("/api/funcionarios", funcionarios_listar, methods=["GET"]),
         Route("/api/funcionarios/{cedula}", funcionario_ficha, methods=["GET"]),
+        Route("/api/funcionarios/{cedula}", funcionario_actualizar, methods=["PATCH"]),
         Route("/api/funcionarios/{cedula}/inactivar", funcionario_inactivar, methods=["POST"]),
         Route("/api/clientes", clientes_listar, methods=["GET"]),
         Route("/api/clientes", clientes_reemplazar, methods=["PUT"]),

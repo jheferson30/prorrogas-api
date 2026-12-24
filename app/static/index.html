@@ -712,47 +712,123 @@ async function refreshDB(){
 function renderDB(){
   const busq=$('dbBuscar').value.toLowerCase().trim();
   const zona=$('dbFiltroZona').value;
-  // Obtener seguimiento para cruzar vence y preaviso
   const filtrados=dbDatos.filter(f=>{
     if(zona&&f.zona!==zona)return false;
     if(!busq)return true;
-    return f.nombre.toLowerCase().includes(busq)||f.cedula.includes(busq);
+    return f.nombre.toLowerCase().includes(busq)||(f.cedula||'').includes(busq);
   });
   const tbody=$('dbBody');tbody.textContent='';
-  filtrados.forEach(f=>{
-    const tr=document.createElement('tr');
-    const nProrrogas=dbProrrogasCache[f.cedula]??'…';
-    const es1ano=nProrrogas>=5;
-    const cells=[
-      fmtCedula(f.cedula),
-      f.nombre,
-      f.cargo||'—',
-      f.zona||'—',
-      f.fecha_ingreso?txt(parse(f.fecha_ingreso)):'—',
-      f.vence?txt(parse(f.vence)):'—',
-      f.nro_contrato||'—',
-      es1ano?`${nProrrogas} ⚠️`:String(nProrrogas),
-      `<span class="db-chip ${f.activo!==false?'activo':'inactivo'}">${f.activo!==false?'Activo':'Inactivo'}</span>`,
-    ];
-    cells.forEach((c,i)=>{
-      const td=document.createElement('td');
-      if(i===8)td.innerHTML=c; else td.textContent=c;
-      if(i===7&&es1ano){td.style.color='var(--warn)';td.title='Próxima: contrato a 1 año';}
-      tr.append(td);
-    });
-    // Botones
-    const tdBtn=document.createElement('td');
-    const btnPre=el('button','btn sm','Preparar prórroga');btnPre.type='button';
-    btnPre.addEventListener('click',()=>{
-      prepararDesde({nombre:f.nombre,cedula:f.cedula,zona:f.zona,
-                     vence:f.vence,nro_contrato:f.nro_contrato});
-      showTab('gen');
-    });
-    tdBtn.append(btnPre);tr.append(tdBtn);
-    tbody.append(tr);
-  });
+  filtrados.forEach(f=>tbody.append(filaDB(f)));
   $('dbConteo').textContent=`${filtrados.length} de ${dbDatos.length} funcionarios`;
   $('dbNota').textContent=filtrados.length===0?'Sin resultados para esa búsqueda.':'';
+}
+
+function filaDB(f){
+  const nProrrogas=dbProrrogasCache[f.cedula]??'…';
+  const es1ano=typeof nProrrogas==='number'&&nProrrogas>=5;
+  const tr=document.createElement('tr');tr.dataset.cedula=f.cedula;
+
+  // Columnas editables: [campo, valor, tipo]
+  const cols=[
+    {campo:'cedula',    valor:fmtCedula(f.cedula),                     editable:false},
+    {campo:'nombre',    valor:f.nombre||'',                            editable:true,  tipo:'text'},
+    {campo:'cargo',     valor:f.cargo||'',                             editable:true,  tipo:'text'},
+    {campo:'zona',      valor:f.zona||'',                              editable:true,  tipo:'text'},
+    {campo:'fecha_ingreso', valor:f.fecha_ingreso||'',                 editable:true,  tipo:'date'},
+    {campo:'vence',     valor:f.vence||'',                             editable:true,  tipo:'date'},
+    {campo:'nro_contrato', valor:f.nro_contrato!=null?String(f.nro_contrato):'', editable:true, tipo:'number'},
+    {campo:'_prorrogas',valor:es1ano?`${nProrrogas} ⚠️`:String(nProrrogas), editable:false},
+  ];
+
+  cols.forEach(({campo,valor,editable,tipo})=>{
+    const td=document.createElement('td');
+    if(campo==='_prorrogas'&&es1ano){td.style.color='var(--warn)';td.title='Próxima: contrato a 1 año';}
+
+    if(!editable){
+      td.textContent=valor||'—';
+    } else {
+      // Mostrar valor como texto; al doble clic se convierte en input
+      const span=document.createElement('span');
+      span.textContent=valor
+        ? (tipo==='date'?txt(parse(valor)):valor)
+        : '—';
+      span.style.cursor='pointer';span.title='Doble clic para editar';
+
+      span.addEventListener('dblclick',()=>{
+        const inp=document.createElement('input');
+        inp.type=tipo||'text';
+        inp.value=valor;
+        inp.style.cssText='width:100%;padding:3px 6px;font:inherit;border-radius:4px;border:1px solid var(--accent)';
+        td.replaceChildren(inp);inp.focus();inp.select();
+
+        const guardar=async()=>{
+          const nuevo=inp.value.trim();
+          if(nuevo===valor){td.replaceChildren(span);return;}  // sin cambios
+          try{
+            const patch={[campo]:tipo==='number'?(nuevo?+nuevo:null):nuevo};
+            const fActual=dbDatos.find(x=>x.cedula===f.cedula);
+            const r=await fetch('/api/funcionarios/'+f.cedula.replace(/\D/g,''),{
+              method:'PATCH',
+              headers:{'Content-Type':'application/json'},
+              body:JSON.stringify(patch)
+            });
+            if(!r.ok){const j=await r.json();throw new Error(j.detail||'Error');}
+            const actualizado=await r.json();
+            // Actualizar datos en memoria
+            const idx=dbDatos.findIndex(x=>x.cedula===f.cedula);
+            if(idx>=0){
+              dbDatos[idx]={...dbDatos[idx],...actualizado};
+              // Refrescar solo esta fila
+              const nuevaFila=filaDB(dbDatos[idx]);
+              tr.replaceWith(nuevaFila);
+            }
+          }catch(e){
+            span.style.color='var(--bad)';span.title='Error: '+e.message;
+            td.replaceChildren(span);
+          }
+        };
+        inp.addEventListener('blur',guardar);
+        inp.addEventListener('keydown',e=>{
+          if(e.key==='Enter'){e.preventDefault();guardar();}
+          if(e.key==='Escape'){td.replaceChildren(span);}
+        });
+      });
+      td.append(span);
+    }
+    tr.append(td);
+  });
+
+  // Estado (chip editable activo/inactivo)
+  const tdEst=document.createElement('td');
+  const chip=el('span','db-chip '+(f.activo!==false?'activo':'inactivo'),
+                 f.activo!==false?'Activo':'Inactivo');
+  chip.style.cursor='pointer';chip.title='Clic para cambiar estado';
+  chip.addEventListener('click',async()=>{
+    if(!confirm(f.activo!==false?`¿Marcar a ${f.nombre} como inactivo?`:`¿Reactivar a ${f.nombre}?`))return;
+    try{
+      if(f.activo!==false){
+        await api('/funcionarios/'+f.cedula.replace(/\D/g,'')+'/inactivar',{method:'POST',body:'{}'});
+      } else {
+        await fetch('/api/funcionarios/'+f.cedula.replace(/\D/g,''),{
+          method:'PATCH',headers:{'Content-Type':'application/json'},
+          body:JSON.stringify({activo:true})
+        });
+      }
+      await refreshDB();
+    }catch(e){alert('Error: '+e.message);}
+  });
+  tdEst.append(chip);tr.append(tdEst);
+
+  // Botón Preparar prórroga
+  const tdBtn=document.createElement('td');
+  const btnPre=el('button','btn sm','Preparar prórroga');btnPre.type='button';
+  btnPre.addEventListener('click',()=>{
+    prepararDesde({nombre:f.nombre,cedula:f.cedula,zona:f.zona,
+                   vence:f.vence,nro_contrato:f.nro_contrato});
+    showTab('gen');
+  });
+  tdBtn.append(btnPre);tr.append(tdBtn);
+  return tr;
 }
 
 /* ---------- arranque ---------- */
