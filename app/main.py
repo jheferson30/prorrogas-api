@@ -25,7 +25,7 @@ from .alertas import armar_alertas
 from .config import BACKEND, DATABASE_URL, PREAVISO_DIAS, STATIC_DIR
 from .importar import leer_archivo
 from .repo import crear_repo
-from .schemas import DocumentoIn, PreavisoIn, SeguimientoIn, ZonaIn
+from .schemas import ClienteIn, DocumentoIn, PreavisoIn, SeguimientoIn, ZonaIn
 
 _BOGOTA = ZoneInfo("America/Bogota")
 DOCX = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
@@ -189,6 +189,12 @@ async def documentos(request: Request):
     if zona is None:
         raise HTTPException(422, f"La zona '{d.zona}' no existe. Agrégala en Zonas y centros médicos.")
 
+    # Buscar cliente si viene cliente_id
+    cliente = None
+    if d.cliente_id:
+        clientes = await run_in_threadpool(repo.listar_clientes)
+        cliente = next((c for c in clientes if c["id"] == d.cliente_id), None)
+
     # Si no vino número de contrato en el formulario, buscarlo en seguimiento
     num_contrato = d.num_contrato.strip()
     seguimiento_previo = None
@@ -221,10 +227,21 @@ async def documentos(request: Request):
     valores = docs.construir_valores(
         nombre=d.nombre, cedula=d.cedula, num_contrato=num_contrato, ciudad=d.ciudad,
         zona=zona, meses=d.meses, fecha_contrato=d.fecha_contrato, inicio=d.inicio,
-        nuevo_vencimiento=d.nuevo_vencimiento, fecha_preaviso=d.fecha_preaviso, fecha_firma=d.fecha_firma,
+        nuevo_vencimiento=d.nuevo_vencimiento, fecha_preaviso=d.fecha_preaviso,
+        fecha_firma=d.fecha_firma,
+        fecha_ingreso=seguimiento_previo.get("ingreso") if seguimiento_previo else None,
+        cliente=cliente,
+        cargo=seguimiento_previo.get("cargo", "") if seguimiento_previo else "",
+        direccion_trabajador=d.direccion_trabajador,
+        correo_trabajador=d.correo_trabajador,
+        salario=d.salario,
+        fecha_nacimiento=d.fecha_nacimiento,
     )
     if clave_doc == "zip":
-        contenido = docs.generar_zip(valores, d.nombre)
+        if es_contrato_1_ano:
+            contenido = docs.generar_zip_1_ano(valores, d.nombre)
+        else:
+            contenido = docs.generar_zip(valores, d.nombre)
         tipo = "application/zip"
         nombre = f"{'Contrato 1 ano' if es_contrato_1_ano else 'Prorroga'} - {docs.nombre_seguro(d.nombre)}.zip"
     else:
@@ -299,6 +316,20 @@ async def funcionario_inactivar(request: Request):
     return Response(status_code=204)
 
 
+# --- clientes (Bloque F) ---
+async def clientes_listar(request: Request):
+    return _Json(await run_in_threadpool(_repo(request).listar_clientes))
+
+
+async def clientes_reemplazar(request: Request):
+    clientes = await _leer(request, ClienteIn, lista=True)
+    limpios = [c.model_dump() for c in clientes if c.nombre_corto.strip()]
+    if not limpios:
+        raise HTTPException(422, "Debe quedar al menos un cliente")
+    await run_in_threadpool(_repo(request).reemplazar_clientes, limpios)
+    return _Json(limpios)
+
+
 async def _http_error(request: Request, exc: HTTPException):
     return _Json({"detail": exc.detail}, status_code=exc.status_code)
 
@@ -335,6 +366,8 @@ def crear_app(repo=None) -> Starlette:
         Route("/api/funcionarios", funcionarios_listar, methods=["GET"]),
         Route("/api/funcionarios/{cedula}", funcionario_ficha, methods=["GET"]),
         Route("/api/funcionarios/{cedula}/inactivar", funcionario_inactivar, methods=["POST"]),
+        Route("/api/clientes", clientes_listar, methods=["GET"]),
+        Route("/api/clientes", clientes_reemplazar, methods=["PUT"]),
         Mount("/static", StaticFiles(directory=STATIC_DIR), name="static"),
     ]
     app = Starlette(

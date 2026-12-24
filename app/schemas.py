@@ -34,6 +34,19 @@ class ZonaIn(BaseModel):
         return (v or "").strip()
 
 
+class ClienteIn(BaseModel):
+    nombre_corto: str
+    nombre_completo: str = ""
+    nro_contrato: str = ""
+    direccion: str = ""
+    ciudad: str = ""
+
+    @field_validator("nombre_corto", "nombre_completo", "nro_contrato", "direccion", "ciudad")
+    @classmethod
+    def _limpiar(cls, v: str) -> str:
+        return (v or "").strip()
+
+
 class SeguimientoIn(BaseModel):
     nombre: str
     cedula: str
@@ -68,6 +81,12 @@ class DocumentoIn(BaseModel):
     meses: int = Field(ge=1, le=60)
     fecha_contrato: date | None = None
     vence_actual: date | None = None
+    # Campos nuevos para contrato a 1 año
+    cliente_id: int | None = None          # FK a clientes
+    direccion_trabajador: str = ""
+    correo_trabajador: str = ""
+    salario: str = ""
+    fecha_nacimiento: date | None = None
     # Si no vienen, se calculan a partir de vence_actual y meses
     inicio: date | None = None
     nuevo_vencimiento: date | None = None

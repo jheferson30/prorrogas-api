@@ -64,8 +64,28 @@ BEGIN
 END$$;
 
 -- =====================================================================
--- BLOQUE C: nuevo modelo de datos
+-- BLOQUE F: tabla clientes (cajas de compensación, usuarios)
 -- =====================================================================
+CREATE TABLE IF NOT EXISTS clientes (
+    id               SERIAL PRIMARY KEY,
+    nombre_corto     TEXT NOT NULL,
+    nombre_completo  TEXT NOT NULL DEFAULT '',
+    nro_contrato     TEXT NOT NULL DEFAULT '',
+    direccion        TEXT NOT NULL DEFAULT '',
+    ciudad           TEXT NOT NULL DEFAULT '',
+    orden            INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS clientes_ciudad_idx ON clientes (ciudad);
+
+-- Datos iniciales si la tabla está vacía
+DO $$
+BEGIN
+    IF (SELECT count(*) FROM clientes) = 0 THEN
+        INSERT INTO clientes (nombre_corto, nombre_completo, nro_contrato, direccion, ciudad, orden) VALUES
+        ('Colsubsidio', 'CAJA COLOMBIANA DE SUBSIDIO FAMILIAR "COLSUBSIDIO"', '100-218', 'AV. CALLE 26 NO. 69B-70 BOGOTÁ', 'Girardot', 0),
+        ('VISE LTDA',   'VIGILANCIA Y SEGURIDAD LIMITADA VISE LTDA',           '',        'AV.30 NO. 7A-41 B/ LA MAGDALENA', 'Girardot', 1);
+    END IF;
+END$$;
 
 -- Fuente única de datos del trabajador
 CREATE TABLE IF NOT EXISTS funcionarios (

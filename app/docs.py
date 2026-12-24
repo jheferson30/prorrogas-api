@@ -16,9 +16,10 @@ MESES = [
 
 # clave -> nombre base del archivo
 DOCUMENTOS = {
-    "renov": "Clausula adicional prorroga",
-    "preaviso": "Preaviso",
-    "trabajador": "Otro si preaviso trabajador",
+    "renov":          "Clausula adicional prorroga",
+    "preaviso":       "Preaviso",
+    "trabajador":     "Otro si preaviso trabajador",
+    "contrato_1_ano": "Contrato a 1 ano",
 }
 
 
@@ -57,29 +58,54 @@ def formatear_cedula(digitos: str) -> str:
 
 # ---------- documentos ----------
 def construir_valores(*, nombre, cedula, num_contrato, ciudad, zona, meses,
-                      fecha_contrato, inicio, nuevo_vencimiento, fecha_preaviso, fecha_firma) -> dict:
-    """Valores que reemplazan los marcadores {{...}} de las plantillas.
-    `zona` es un dict con centro, direccion y horario."""
-    blanco = lambda n: "_" * n  # noqa: E731  (queda en blanco para escribir a mano)
+                      fecha_contrato, inicio, nuevo_vencimiento, fecha_preaviso,
+                      fecha_firma, fecha_ingreso=None, cliente=None, cargo="",
+                      direccion_trabajador="", correo_trabajador="",
+                      salario="", fecha_nacimiento=None) -> dict:
+    """Valores que reemplazan los marcadores {{...}} de las plantillas."""
+    blanco = lambda n: "_" * n  # noqa: E731
+    fecha_ref = fecha_contrato or fecha_ingreso
     return {
-        "CIUDAD": ciudad,
-        "NOMBRE": nombre,
-        "CEDULA": formatear_cedula(cedula),
-        "NUM_CONTRATO": num_contrato or blanco(8),
-        "FECHA_PREAVISO": fecha_texto(fecha_preaviso),
-        "FECHA_VENC": fecha_texto(nuevo_vencimiento),
-        "CENTRO": zona["centro"],
-        "DIRECCION": zona["direccion"],
-        "HORARIO": zona["horario"],
-        "FECHA_PRORROGA": fecha_texto(inicio),
-        "DURACION": "1 mes" if meses == 1 else f"{meses} meses",
+        # --- datos del trabajador ---
+        "CIUDAD":           ciudad,
+        "NOMBRE":           nombre,
+        "CEDULA":           formatear_cedula(cedula),
+        "NUM_CONTRATO":     num_contrato or blanco(8),
+        "CARGO":            cargo or blanco(20),
+        "SALARIO":          salario or blanco(15),
+        "DIRECCION_TRABAJADOR": direccion_trabajador or blanco(30),
+        "CORREO_TRABAJADOR":    correo_trabajador or blanco(30),
+        "FECHA_NACIMIENTO": fecha_texto(fecha_nacimiento) if fecha_nacimiento else blanco(20),
+        # --- datos del cliente/caja de compensación ---
+        "CLIENTE_CORTO":    cliente["nombre_corto"]    if cliente else blanco(20),
+        "CLIENTE_COMPLETO": cliente["nombre_completo"] if cliente else blanco(40),
+        "NRO_CONTRATO_COMERCIAL": cliente["nro_contrato"] if cliente else blanco(10),
+        "CLIENTE_DIRECCION": cliente["direccion"]      if cliente else blanco(30),
+        # --- fechas del contrato ---
+        "FECHA_PREAVISO":   fecha_texto(fecha_preaviso),
+        "FECHA_VENC":       fecha_texto(nuevo_vencimiento),
+        "CENTRO":           zona["centro"],
+        "DIRECCION":        zona["direccion"],
+        "HORARIO":          zona["horario"],
+        "FECHA_PRORROGA":   fecha_texto(inicio),
+        "DURACION":         "1 mes" if meses == 1 else f"{meses} meses",
         "FECHA_NUEVA_VENC": fecha_texto(nuevo_vencimiento),
-        "DIA_CONTRATO": str(fecha_contrato.day) if fecha_contrato else blanco(3),
-        "MES_CONTRATO": MESES[fecha_contrato.month - 1] if fecha_contrato else blanco(12),
-        "ANIO_CONTRATO": str(fecha_contrato.year) if fecha_contrato else blanco(6),
-        "DIA_FIRMA": str(fecha_firma.day),
-        "MES_FIRMA": MESES[fecha_firma.month - 1],
-        "ANIO_FIRMA": str(fecha_firma.year),
+        # Fecha de inicio de labores (para contrato a 1 año)
+        "DIA_INICIO":       str(inicio.day),
+        "MES_INICIO":       MESES[inicio.month - 1],
+        "ANIO_INICIO":      str(inicio.year),
+        # Fecha de vencimiento (para contrato a 1 año)
+        "DIA_VENC":         str(nuevo_vencimiento.day),
+        "MES_VENC":         MESES[nuevo_vencimiento.month - 1],
+        "ANIO_VENC":        str(nuevo_vencimiento.year),
+        # Fecha del contrato original / ingreso
+        "DIA_CONTRATO":     str(fecha_ref.day)             if fecha_ref else blanco(3),
+        "MES_CONTRATO":     MESES[fecha_ref.month - 1]     if fecha_ref else blanco(12),
+        "ANIO_CONTRATO":    str(fecha_ref.year)            if fecha_ref else blanco(6),
+        # Fecha de firma
+        "DIA_FIRMA":        str(fecha_firma.day),
+        "MES_FIRMA":        MESES[fecha_firma.month - 1],
+        "ANIO_FIRMA":       str(fecha_firma.year),
     }
 
 
@@ -114,6 +140,14 @@ def nombre_archivo(clave: str, trabajador: str) -> str:
 def generar_zip(valores: dict, trabajador: str) -> bytes:
     salida = io.BytesIO()
     with zipfile.ZipFile(salida, "w", zipfile.ZIP_DEFLATED) as z:
-        for clave in DOCUMENTOS:
+        for clave in ("renov", "preaviso", "trabajador"):
             z.writestr(nombre_archivo(clave, trabajador), rellenar(clave, valores))
+    return salida.getvalue()
+
+
+def generar_zip_1_ano(valores: dict, trabajador: str) -> bytes:
+    """Zip para contrato a 1 año: solo incluye el contrato_1_ano.docx."""
+    salida = io.BytesIO()
+    with zipfile.ZipFile(salida, "w", zipfile.ZIP_DEFLATED) as z:
+        z.writestr(nombre_archivo("contrato_1_ano", trabajador), rellenar("contrato_1_ano", valores))
     return salida.getvalue()

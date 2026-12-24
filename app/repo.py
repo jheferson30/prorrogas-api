@@ -338,6 +338,67 @@ class PgRepo:
                     [(f.cedula, f.nombre, f.cargo, f.zona, f.ingreso) for f in filas],
                 )
 
+    # --- clientes (Bloque F) ---
+    def listar_clientes(self) -> list[dict]:
+        with self.pool.connection() as conn:
+            return conn.execute(
+                "SELECT * FROM clientes ORDER BY orden, id"
+            ).fetchall()
+
+    def guardar_cliente(self, nombre_corto: str, nombre_completo: str = "",
+                        nro_contrato: str = "", direccion: str = "",
+                        ciudad: str = "", orden: int = 0) -> dict:
+        with self.pool.connection() as conn:
+            return conn.execute(
+                """
+                INSERT INTO clientes
+                    (nombre_corto, nombre_completo, nro_contrato, direccion, ciudad, orden)
+                VALUES (%s, %s, %s, %s, %s, %s)
+                ON CONFLICT (id) DO NOTHING
+                RETURNING *
+                """,
+                (nombre_corto, nombre_completo, nro_contrato, direccion, ciudad, orden),
+            ).fetchone()
+
+    def actualizar_cliente(self, id: int, nombre_corto: str, nombre_completo: str,
+                           nro_contrato: str, direccion: str, ciudad: str) -> dict | None:
+        with self.pool.connection() as conn:
+            return conn.execute(
+                """
+                UPDATE clientes SET
+                    nombre_corto    = %s,
+                    nombre_completo = %s,
+                    nro_contrato    = %s,
+                    direccion       = %s,
+                    ciudad          = %s
+                WHERE id = %s
+                RETURNING *
+                """,
+                (nombre_corto, nombre_completo, nro_contrato, direccion, ciudad, id),
+            ).fetchone()
+
+    def borrar_cliente(self, id: int) -> bool:
+        with self.pool.connection() as conn:
+            return conn.execute(
+                "DELETE FROM clientes WHERE id = %s RETURNING id", (id,)
+            ).fetchone() is not None
+
+    def reemplazar_clientes(self, clientes: list[dict]) -> None:
+        with self.pool.connection() as conn:
+            with conn.transaction():
+                conn.execute("DELETE FROM clientes")
+                with conn.cursor() as cur:
+                    cur.executemany(
+                        """
+                        INSERT INTO clientes
+                            (nombre_corto, nombre_completo, nro_contrato, direccion, ciudad, orden)
+                        VALUES (%s, %s, %s, %s, %s, %s)
+                        """,
+                        [(c["nombre_corto"], c["nombre_completo"], c["nro_contrato"],
+                          c["direccion"], c["ciudad"], i)
+                         for i, c in enumerate(clientes)],
+                    )
+
 
 class MemoryRepo:
     """Misma interfaz que PgRepo, guardando en memoria. NO es para uso real."""
@@ -501,6 +562,14 @@ class MemoryRepo:
                 zona=f.zona, fecha_ingreso=f.ingreso,
                 tipo_contrato="F", activo=True,
             )
+
+    # --- clientes (Bloque F) ---
+    def listar_clientes(self):
+        self._clientes = getattr(self, "_clientes", [])
+        return list(self._clientes)
+
+    def reemplazar_clientes(self, clientes):
+        self._clientes = list(clientes)
 
 
 def crear_repo(backend: str, url: str):
