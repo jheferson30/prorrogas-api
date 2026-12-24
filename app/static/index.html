@@ -112,6 +112,13 @@ td input{padding:6px 8px}
 .empty{background:var(--surface);border:1px dashed var(--line);border-radius:10px;padding:28px 20px;text-align:center;color:var(--muted)}
 .empty strong{display:block;color:var(--fg);margin-bottom:4px}
 .note{font-size:12.5px;color:var(--muted);margin:10px 0 0}
+/* Base de datos */
+#dbTabla{min-width:900px}
+#dbTabla td{padding:5px 6px;font-size:13px;vertical-align:middle}
+#dbTabla tr:hover td{background:var(--accent-soft)}
+.db-chip{display:inline-block;font-size:11.5px;padding:1px 7px;border-radius:99px;font-weight:500}
+.db-chip.activo{background:var(--accent-soft);color:var(--accent)}
+.db-chip.inactivo{background:var(--bg);color:var(--muted);border:1px solid var(--line)}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 </style>
 </head>
@@ -122,6 +129,7 @@ td input{padding:6px 8px}
     <div class="tabs" role="tablist">
       <button class="tab" id="tabGen" role="tab" aria-selected="true" type="button">Generar prórroga</button>
       <button class="tab" id="tabAlert" role="tab" aria-selected="false" type="button">Alertas<span class="badge" id="badge" hidden>0</span></button>
+      <button class="tab" id="tabDB" role="tab" aria-selected="false" type="button">Base de datos</button>
     </div>
   </header>
   <div class="sub" style="margin:-8px 0 16px">VISE LTDA · Recursos Humanos</div>
@@ -278,6 +286,43 @@ td input{padding:6px 8px}
     <p class="note" id="storeNote"></p>
   </section>
 </div>
+
+<!-- ═══ BASE DE DATOS ═══════════════════════════════════════════════════ -->
+<section id="viewDB" hidden>
+  <div class="bar" style="margin-bottom:16px">
+    <div class="f" style="flex-direction:row;align-items:center;gap:8px;margin:0;flex:1">
+      <input id="dbBuscar" placeholder="Buscar por nombre o cédula…" autocomplete="off"
+             style="max-width:360px">
+      <select id="dbFiltroZona" style="width:auto">
+        <option value="">Todas las zonas</option>
+      </select>
+      <select id="dbFiltroActivo" style="width:auto">
+        <option value="1">Solo activos</option>
+        <option value="0">Todos</option>
+      </select>
+    </div>
+    <span id="dbConteo" class="hint"></span>
+  </div>
+
+  <div class="tw">
+    <table id="dbTabla">
+      <thead><tr>
+        <th>Cédula</th>
+        <th>Nombre</th>
+        <th>Cargo</th>
+        <th>Zona</th>
+        <th>Ingreso</th>
+        <th>Vence</th>
+        <th>N° contrato</th>
+        <th>Prórrogas</th>
+        <th>Estado</th>
+        <th></th>
+      </tr></thead>
+      <tbody id="dbBody"></tbody>
+    </table>
+  </div>
+  <p class="note" id="dbNota" style="margin-top:12px"></p>
+</section>
 
 <script>
 const MESES=["Enero","Febrero","Marzo","Abril","Mayo","Junio","Julio","Agosto","Septiembre","Octubre","Noviembre","Diciembre"];
@@ -470,10 +515,13 @@ async function descargar(which){
 let PRE_DIAS=35,alertData=null;
 const rel=n=>n===0?'hoy':n===1?'mañana':n===-1?'ayer':n>1?`en ${n} días`:`hace ${-n} días`;
 function showTab(which){
-  const gen=which==='gen';
-  $('viewGen').hidden=!gen;$('viewAlert').hidden=gen;
-  $('tabGen').setAttribute('aria-selected',String(gen));$('tabAlert').setAttribute('aria-selected',String(!gen));
-  if(!gen)refreshAlertas();
+  const gen=which==='gen', alert=which==='alert', db=which==='db';
+  $('viewGen').hidden=!gen;$('viewAlert').hidden=!alert;$('viewDB').hidden=!db;
+  $('tabGen').setAttribute('aria-selected',String(gen));
+  $('tabAlert').setAttribute('aria-selected',String(alert));
+  $('tabDB').setAttribute('aria-selected',String(db));
+  if(alert)refreshAlertas();
+  if(db)refreshDB();
 }
 async function refreshAlertas(){
   try{alertData=await api('/alertas?dias='+$('horizonte').value);renderAlerts()}
@@ -616,8 +664,7 @@ async function exportarSeguimiento(){
   }catch(e){imsg(e.message,'err')}
 }
 
-/* ---------- Bloque D: prórroga 4 → contrato 1 año ---------- */
-async function verificarNroProrrogas(){
+/* ---------- Bloque D: prórroga 4 → contrato 1 año ---------- */async function verificarNroProrrogas(){
   const ced=$('cedula').value.replace(/\D/g,'');
   const aviso=$('aviso1ano');
   if(!ced||ced.length<6){if(aviso)aviso.hidden=true;$('meses').disabled=false;return;}
@@ -634,6 +681,78 @@ async function verificarNroProrrogas(){
       $('meses').disabled=false;
     }
   }catch(e){if(aviso)aviso.hidden=true;$('meses').disabled=false;}
+}
+
+/* ---------- base de datos ---------- */
+let dbDatos=[], dbProrrogasCache={};
+
+async function refreshDB(){
+  try{
+    const activo=$('dbFiltroActivo').value;
+    const url='/api/funcionarios'+(activo==='0'?'?activos=false':'');
+    dbDatos=await api(url);
+    // Prorrogas por persona (en paralelo, máx 5 a la vez para no saturar)
+    const cedulas=[...new Set(dbDatos.map(f=>f.cedula))];
+    for(const ced of cedulas){
+      if(dbProrrogasCache[ced]===undefined){
+        try{const r=await api('/prorrogas/numero/'+ced);dbProrrogasCache[ced]=r.total_prorrogas;}
+        catch(e){dbProrrogasCache[ced]=0;}
+      }
+    }
+    // Zonas para el filtro
+    const zonasDB=[...new Set(dbDatos.map(f=>f.zona).filter(Boolean))].sort();
+    const sel=$('dbFiltroZona');
+    const prev=sel.value;sel.textContent='';sel.add(new Option('Todas las zonas',''));
+    zonasDB.forEach(z=>sel.add(new Option(z,z)));
+    if(prev)sel.value=prev;
+    renderDB();
+  }catch(e){$('dbNota').textContent='Error cargando datos: '+e.message}
+}
+
+function renderDB(){
+  const busq=$('dbBuscar').value.toLowerCase().trim();
+  const zona=$('dbFiltroZona').value;
+  // Obtener seguimiento para cruzar vence y preaviso
+  const filtrados=dbDatos.filter(f=>{
+    if(zona&&f.zona!==zona)return false;
+    if(!busq)return true;
+    return f.nombre.toLowerCase().includes(busq)||f.cedula.includes(busq);
+  });
+  const tbody=$('dbBody');tbody.textContent='';
+  filtrados.forEach(f=>{
+    const tr=document.createElement('tr');
+    const nProrrogas=dbProrrogasCache[f.cedula]??'…';
+    const es1ano=nProrrogas>=5;
+    const cells=[
+      fmtCedula(f.cedula),
+      f.nombre,
+      f.cargo||'—',
+      f.zona||'—',
+      f.fecha_ingreso?txt(parse(f.fecha_ingreso)):'—',
+      f.vence?txt(parse(f.vence)):'—',
+      f.nro_contrato||'—',
+      es1ano?`${nProrrogas} ⚠️`:String(nProrrogas),
+      `<span class="db-chip ${f.activo!==false?'activo':'inactivo'}">${f.activo!==false?'Activo':'Inactivo'}</span>`,
+    ];
+    cells.forEach((c,i)=>{
+      const td=document.createElement('td');
+      if(i===8)td.innerHTML=c; else td.textContent=c;
+      if(i===7&&es1ano){td.style.color='var(--warn)';td.title='Próxima: contrato a 1 año';}
+      tr.append(td);
+    });
+    // Botones
+    const tdBtn=document.createElement('td');
+    const btnPre=el('button','btn sm','Preparar prórroga');btnPre.type='button';
+    btnPre.addEventListener('click',()=>{
+      prepararDesde({nombre:f.nombre,cedula:f.cedula,zona:f.zona,
+                     vence:f.vence,nro_contrato:f.nro_contrato});
+      showTab('gen');
+    });
+    tdBtn.append(btnPre);tr.append(tdBtn);
+    tbody.append(tr);
+  });
+  $('dbConteo').textContent=`${filtrados.length} de ${dbDatos.length} funcionarios`;
+  $('dbNota').textContent=filtrados.length===0?'Sin resultados para esa búsqueda.':'';
 }
 
 /* ---------- arranque ---------- */
@@ -672,6 +791,10 @@ async function init(){
     msg('Son datos de ejemplo. Cámbialos antes de descargar.','warn')});
   $('tabGen').addEventListener('click',()=>showTab('gen'));
   $('tabAlert').addEventListener('click',()=>showTab('alert'));
+  $('tabDB').addEventListener('click',()=>showTab('db'));
+  $('dbBuscar').addEventListener('input',renderDB);
+  $('dbFiltroZona').addEventListener('change',renderDB);
+  $('dbFiltroActivo').addEventListener('change',refreshDB);
   $('horizonte').addEventListener('change',refreshAlertas);
   $('aCedula').addEventListener('input',e=>{e.target.value=fmtCedula(e.target.value)});
   $('aNombre').addEventListener('input',e=>{e.target.value=e.target.value.toUpperCase()});
