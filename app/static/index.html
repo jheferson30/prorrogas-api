@@ -1006,7 +1006,9 @@ function filaDB(f){
   const btnPre=el('button','btn sm',es1ano?'Preparar contrato':'Preparar prórroga');btnPre.type='button';
   btnPre.addEventListener('click',()=>{
     prepararDesde({nombre:f.nombre,cedula:f.cedula,zona:f.zona,
-                   vence:f.vence,nro_contrato:f.nro_contrato,cargo:f.cargo},es1ano);
+                   vence:f.vence,nro_contrato:f.nro_contrato,cargo:f.cargo,
+                   direccion:f.direccion,correo:f.correo,salario:f.salario,
+                   fecha_nacimiento:f.fecha_nacimiento,lugar_nacimiento:f.lugar_nacimiento},es1ano);
   });
   tdBtn.append(btnPre);tr.append(tdBtn);
   return tr;
@@ -1027,12 +1029,17 @@ function abrirModalEditar(f){
   box.append(titulo);
 
   const campos=[
-    {id:'ef_nombre',    label:'Nombre completo', tipo:'text',   valor:f.nombre||'',                upper:true},
-    {id:'ef_cargo',     label:'Cargo',            tipo:'text',   valor:f.cargo||''},
-    {id:'ef_zona',      label:'Zona',             tipo:'text',   valor:f.zona||''},
-    {id:'ef_ingreso',   label:'Fecha de ingreso', tipo:'date',   valor:f.fecha_ingreso||''},
-    {id:'ef_vence',     label:'Vence el',         tipo:'date',   valor:f.vence||''},
-    {id:'ef_nro',       label:'N° de contrato',   tipo:'number', valor:f.nro_contrato!=null?String(f.nro_contrato):''},
+    {id:'ef_nombre',    label:'Nombre completo',      tipo:'text',   valor:f.nombre||'',                upper:true},
+    {id:'ef_cargo',     label:'Cargo',                tipo:'text',   valor:f.cargo||''},
+    {id:'ef_zona',      label:'Zona',                 tipo:'text',   valor:f.zona||''},
+    {id:'ef_ingreso',   label:'Fecha de ingreso',     tipo:'date',   valor:f.fecha_ingreso||''},
+    {id:'ef_vence',     label:'Vence el',             tipo:'date',   valor:f.vence||''},
+    {id:'ef_nro',       label:'N° de contrato',       tipo:'number', valor:f.nro_contrato!=null?String(f.nro_contrato):''},
+    {id:'ef_direccion', label:'Dirección',            tipo:'text',   valor:f.direccion||''},
+    {id:'ef_correo',    label:'Correo electrónico',   tipo:'email',  valor:f.correo||''},
+    {id:'ef_salario',   label:'Salario básico',       tipo:'text',   valor:f.salario||''},
+    {id:'ef_fnac',      label:'Fecha de nacimiento',  tipo:'date',   valor:f.fecha_nacimiento||''},
+    {id:'ef_lnac',      label:'Ciudad de nacimiento', tipo:'text',   valor:f.lugar_nacimiento||'', upper:true},
     {id:'ef_prorrogas', label:'Prórrogas previas', tipo:'select', valor:String(dbProrrogasCache[f.cedula]??0),
      opciones:['0','1','2','3','4','5 (contrato 1 año)','6+']},
   ];
@@ -1062,6 +1069,11 @@ function abrirModalEditar(f){
       inp=document.createElement('input');inp.type=c.tipo;inp.id=c.id;inp.value=c.valor;
       inp.style.cssText='padding:7px 10px;border-radius:7px;border:1px solid var(--line);background:var(--bg);color:var(--fg);font:inherit';
       if(c.upper)inp.addEventListener('input',e=>{const p=e.target.selectionStart;e.target.value=e.target.value.toUpperCase();e.target.setSelectionRange(p,p)});
+      if(c.id==='ef_salario')inp.addEventListener('input',e=>{
+        const raw=e.target.value.replace(/[^\d]/g,'');
+        if(raw===''){e.target.value='';return;}
+        e.target.value='$ '+raw.replace(/\B(?=(\d{3})+(?!\d))/g,'.');
+      });
       wrap.append(lbl,inp);
     }
     grid.append(wrap);
@@ -1094,6 +1106,11 @@ function abrirModalEditar(f){
       nro_contrato: document.getElementById('ef_nro').value?+document.getElementById('ef_nro').value:null,
       activo:   document.getElementById('ef_activo').checked,
       prorrogas_previas: +document.getElementById('ef_prorrogas').value,
+      direccion:        document.getElementById('ef_direccion').value.trim(),
+      correo:           document.getElementById('ef_correo').value.trim(),
+      salario:          document.getElementById('ef_salario').value.trim(),
+      fecha_nacimiento: document.getElementById('ef_fnac').value||null,
+      lugar_nacimiento: document.getElementById('ef_lnac').value.trim().toUpperCase(),
     };
     try{
       const r=await fetch('/api/funcionarios/'+f.cedula.replace(/\D/g,''),{
@@ -1264,8 +1281,14 @@ function prepararContrato(it){
   const zi=zonas.findIndex(z=>z.zona===it.zona);
   $('cZona').value=zi>=0?String(zi):'';renderCCenterBox();
   $('cVence').value=it.vence||'';
+  // Datos extra del funcionario si están guardados
+  if(it.direccion)$('cDireccion').value=it.direccion;
+  if(it.correo)$('cCorreo').value=it.correo;
+  if(it.salario)$('cSalario').value=it.salario;
+  if(it.fecha_nacimiento)$('cNacimiento').value=it.fecha_nacimiento;
+  if(it.lugar_nacimiento)$('cLugarNacimiento').value=it.lugar_nacimiento;
   cRecalc();
-  cMsg('Datos cargados. Completa dirección, correo y salario.','ok');
+  cMsg('Datos cargados. Completa o verifica los campos faltantes.','ok');
   window.scrollTo(0,0);
 }
 

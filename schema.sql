@@ -100,6 +100,11 @@ CREATE TABLE IF NOT EXISTS funcionarios (
     creado          TIMESTAMPTZ NOT NULL DEFAULT now(),
     actualizado     TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+ALTER TABLE funcionarios ADD COLUMN IF NOT EXISTS direccion       TEXT NOT NULL DEFAULT '';
+ALTER TABLE funcionarios ADD COLUMN IF NOT EXISTS correo          TEXT NOT NULL DEFAULT '';
+ALTER TABLE funcionarios ADD COLUMN IF NOT EXISTS salario         TEXT NOT NULL DEFAULT '';
+ALTER TABLE funcionarios ADD COLUMN IF NOT EXISTS fecha_nacimiento DATE;
+ALTER TABLE funcionarios ADD COLUMN IF NOT EXISTS lugar_nacimiento TEXT NOT NULL DEFAULT '';
 CREATE INDEX IF NOT EXISTS funcionarios_zona_idx    ON funcionarios (zona);
 CREATE INDEX IF NOT EXISTS funcionarios_activo_idx  ON funcionarios (activo);
 

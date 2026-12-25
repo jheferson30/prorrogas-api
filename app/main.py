@@ -338,13 +338,20 @@ async def funcionario_actualizar(request: Request):
     func = await run_in_threadpool(repo.obtener_funcionario, cedula)
     if func is None:
         raise HTTPException(404, "Funcionario no encontrado")
-    nuevo_nombre   = str(datos.get("nombre", func["nombre"])).strip().upper() or func["nombre"]
-    nuevo_cargo    = str(datos.get("cargo",  func["cargo"]  or "")).strip()
-    nueva_zona     = str(datos.get("zona",   func["zona"]   or "")).strip()
-    nuevo_ingreso  = datos.get("fecha_ingreso") or func.get("fecha_ingreso")
+    nuevo_nombre        = str(datos.get("nombre", func["nombre"])).strip().upper() or func["nombre"]
+    nuevo_cargo         = str(datos.get("cargo",  func["cargo"]  or "")).strip()
+    nueva_zona          = str(datos.get("zona",   func["zona"]   or "")).strip()
+    nuevo_ingreso       = datos.get("fecha_ingreso") or func.get("fecha_ingreso")
+    nueva_direccion     = str(datos.get("direccion",        func.get("direccion","")        or "")).strip()
+    nuevo_correo        = str(datos.get("correo",           func.get("correo","")           or "")).strip()
+    nuevo_salario       = str(datos.get("salario",          func.get("salario","")          or "")).strip()
+    nueva_fnac          = datos.get("fecha_nacimiento")     or func.get("fecha_nacimiento")
+    nuevo_lugar_nac     = str(datos.get("lugar_nacimiento", func.get("lugar_nacimiento","") or "")).strip().upper()
     await run_in_threadpool(
         repo.guardar_funcionario,
-        cedula, nuevo_nombre, nuevo_cargo, nueva_zona, nuevo_ingreso
+        cedula, nuevo_nombre, nuevo_cargo, nueva_zona, nuevo_ingreso,
+        "F", func.get("activo", True),
+        nueva_direccion, nuevo_correo, nuevo_salario, nueva_fnac, nuevo_lugar_nac
     )
 
     # Actualizar seguimiento si viene vence o nro_contrato

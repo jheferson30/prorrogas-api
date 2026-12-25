@@ -252,24 +252,34 @@ class PgRepo:
     # --- funcionarios (Bloque C) ---
     def guardar_funcionario(self, cedula: str, nombre: str, cargo: str = "",
                             zona: str = "", fecha_ingreso=None,
-                            tipo_contrato: str = "F", activo: bool = True) -> None:
+                            tipo_contrato: str = "F", activo: bool = True,
+                            direccion: str = "", correo: str = "",
+                            salario: str = "", fecha_nacimiento=None,
+                            lugar_nacimiento: str = "") -> None:
         with self.pool.connection() as conn:
             conn.execute(
                 """
                 INSERT INTO funcionarios
-                    (cedula, nombre, cargo, zona, fecha_ingreso, tipo_contrato, activo)
-                VALUES (%s, %s, %s, %s, %s, %s, %s)
+                    (cedula, nombre, cargo, zona, fecha_ingreso, tipo_contrato, activo,
+                     direccion, correo, salario, fecha_nacimiento, lugar_nacimiento)
+                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
                 ON CONFLICT (cedula) DO UPDATE SET
-                    nombre        = EXCLUDED.nombre,
-                    cargo         = EXCLUDED.cargo,
-                    zona          = EXCLUDED.zona,
-                    fecha_ingreso = EXCLUDED.fecha_ingreso,
-                    tipo_contrato = EXCLUDED.tipo_contrato,
-                    activo        = EXCLUDED.activo,
-                    actualizado   = now()
+                    nombre           = EXCLUDED.nombre,
+                    cargo            = EXCLUDED.cargo,
+                    zona             = EXCLUDED.zona,
+                    fecha_ingreso    = EXCLUDED.fecha_ingreso,
+                    tipo_contrato    = EXCLUDED.tipo_contrato,
+                    activo           = EXCLUDED.activo,
+                    direccion        = EXCLUDED.direccion,
+                    correo           = EXCLUDED.correo,
+                    salario          = EXCLUDED.salario,
+                    fecha_nacimiento = EXCLUDED.fecha_nacimiento,
+                    lugar_nacimiento = EXCLUDED.lugar_nacimiento,
+                    actualizado      = now()
                 RETURNING *
                 """,
-                (cedula, nombre, cargo, zona, fecha_ingreso, tipo_contrato, activo),
+                (cedula, nombre, cargo, zona, fecha_ingreso, tipo_contrato, activo,
+                 direccion, correo, salario, fecha_nacimiento, lugar_nacimiento),
             ).fetchone()
 
     def obtener_funcionario(self, cedula: str) -> dict | None:
