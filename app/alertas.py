@@ -41,6 +41,7 @@ def armar_alertas(filas: list[dict], dias: int, hoy: date) -> dict:
     vencidos = []
     dentro   = []
     firmados = []
+    con_preaviso = []  # preaviso entregado, aún no firmado, fuera del horizonte
 
     for f in filas:
         firmada = f.get("firmada", False)
@@ -52,6 +53,9 @@ def armar_alertas(filas: list[dict], dias: int, hoy: date) -> dict:
             vencidos.append(fila)
         elif c["dias_vence"] <= dias:
             dentro.append(fila)
+        elif f.get("preaviso_entregado"):
+            # Fuera del horizonte pero preaviso ya entregado — mostrar en su pestaña
+            con_preaviso.append(fila)
 
     dentro.sort(key=lambda x: (x["dias_vence"], x["nombre"]))
     vencidos.sort(key=lambda x: (x["dias_vence"], x["nombre"]))
@@ -99,10 +103,11 @@ def armar_alertas(filas: list[dict], dias: int, hoy: date) -> dict:
                                          if x["dias_vence"] >= 0 and x["dias_firma"] <= 15),
             "vencidos":              len(vencidos),
         },
-        "vencidos":          vencidos,
-        "items":             dentro,
+        "vencidos":           vencidos,
+        "items":              dentro,
+        "con_preaviso":       con_preaviso,
         "firmados_recientes": firmados_recientes,
-        "firmas_hoy":        firmas_hoy,
-        "firmas_manana":     firmas_manana,
-        "mas_adelante":      mas_adelante,
+        "firmas_hoy":         firmas_hoy,
+        "firmas_manana":      firmas_manana,
+        "mas_adelante":       mas_adelante,
     }
