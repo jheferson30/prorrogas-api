@@ -204,10 +204,10 @@ async def documentos(request: Request):
             num_contrato = str(seguimiento_previo["nro_contrato"])
 
     # --- Bloque D: regla art. 46 CST ---
-    # Contrato inicial + 4 prórrogas normales (máximo).
-    # Desde la 5ª prórroga en adelante: contrato a 1 año.
+    # Contrato inicial + 3 prórrogas normales (máximo).
+    # Desde la 4ª prórroga en adelante: contrato a 1 año.
     total_prorrogas = await run_in_threadpool(repo.contar_prorrogas, re.sub(r"\D", "", d.cedula))
-    es_contrato_1_ano = total_prorrogas >= 5
+    es_contrato_1_ano = total_prorrogas >= 3
 
     if es_contrato_1_ano:
         # Forzar tipo y duración
@@ -284,8 +284,8 @@ async def numero_prorrogas(request: Request):
     return _Json({
         "cedula": cedula,
         "total_prorrogas": total,
-        "siguiente_es_contrato_1_ano": total >= 5,
-        "mensaje": "Prórroga 5: se genera contrato a 1 año (duración fija 12 meses)" if total >= 5 else None,
+        "siguiente_es_contrato_1_ano": total >= 3,
+        "mensaje": "Prórroga 4: se genera contrato a 1 año (duración fija 12 meses)" if total >= 3 else None,
     })
 
 

@@ -147,8 +147,9 @@ def generar_zip(valores: dict, trabajador: str) -> bytes:
 
 
 def generar_zip_1_ano(valores: dict, trabajador: str) -> bytes:
-    """Zip para contrato a 1 año: solo incluye el contrato_1_ano.docx."""
+    """Zip para contrato a 1 año: contrato_1_ano + preaviso."""
     salida = io.BytesIO()
     with zipfile.ZipFile(salida, "w", zipfile.ZIP_DEFLATED) as z:
         z.writestr(nombre_archivo("contrato_1_ano", trabajador), rellenar("contrato_1_ano", valores))
+        z.writestr(nombre_archivo("preaviso", trabajador), rellenar("preaviso", valores))
     return salida.getvalue()
