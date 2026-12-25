@@ -682,7 +682,9 @@ function renderAlerts(){
   $('masAdelante').textContent=d.mas_adelante?`${d.mas_adelante} ${d.mas_adelante===1?'contrato vence':'contratos vencen'} más adelante`:'';
   const todos=(d.items||[]).concat(d.vencidos||[]);
   const nPend=todos.filter(x=>!x.preaviso_entregado&&!x.firmada&&x.clase!=='bad').length;
-  const nPre =(d.items||[]).filter(x=>x.preaviso_entregado&&!x.firmada).length + (d.con_preaviso||[]).length;
+  const nPre =(d.items||[]).filter(x=>x.preaviso_entregado&&!x.firmada).length
+            + (d.vencidos||[]).filter(x=>x.preaviso_entregado&&!x.firmada).length
+            + (d.con_preaviso||[]).length;
   const nVenc=(d.vencidos||[]).length;
   $('stBadgePend').textContent=nPend;$('stBadgePend').hidden=!nPend;
   $('stBadgePre').textContent=nPre;$('stBadgePre').hidden=!nPre;
@@ -697,7 +699,11 @@ function renderAlerts(){
     if(!items.length&&!(d.vencidos||[]).length&&!d.mas_adelante){msgVacio('Aún no hay contratos en seguimiento','');return;}
     if(!items.length){msgVacio('Todo al día ✅',' No hay contratos con preaviso pendiente.');return;}
   } else if(alertSubTab==='preaviso'){
-    items=[...(d.items||[]).filter(x=>x.preaviso_entregado&&!x.firmada), ...(d.con_preaviso||[])];
+    items=[
+      ...(d.items||[]).filter(x=>x.preaviso_entregado&&!x.firmada),
+      ...(d.vencidos||[]).filter(x=>x.preaviso_entregado&&!x.firmada),
+      ...(d.con_preaviso||[])
+    ];
     items.sort((a,b)=>a.dias_vence-b.dias_vence);
     if(!items.length){msgVacio('Sin pendientes de firma',' Ningún contrato tiene el preaviso entregado esperando firma.');return;}
   } else if(alertSubTab==='firmada'){
