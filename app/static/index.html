@@ -539,7 +539,18 @@ function showTab(which){
   if(db)refreshDB();
 }
 async function refreshAlertas(){
-  try{alertData=await api('/alertas?dias='+$('horizonte').value);renderAlerts()}
+  try{
+    alertData=await api('/alertas?dias='+$('horizonte').value);
+    // Cargar numero de prorrogas para todos los contratos en seguimiento
+    const cedulas=[...(alertData.items||[]),...(alertData.vencidos||[])]
+      .map(x=>x.cedula.replace(/\D/g,''))
+      .filter((c,i,a)=>a.indexOf(c)===i&&!dbProrrogasCache[c]);
+    await Promise.all(cedulas.map(async ced=>{
+      try{const r=await api('/prorrogas/numero/'+ced);dbProrrogasCache[ced]=r.total_prorrogas;}
+      catch(e){}
+    }));
+    renderAlerts();
+  }
   catch(e){$('storeNote').textContent='No se pudieron leer las alertas: '+e.message}
 }
 function el(tag,cls,text){const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e}
@@ -626,10 +637,11 @@ function renderAlertItem(it){
   chkF.append(cbF,document.createTextNode('Cláusula firmada'));
 
   const btns=el('div','btns');
-  const nProrr=dbProrrogasCache[it.cedula]??0;
-  const es1ano=typeof nProrr==='number'&&nProrr>=5;
-  const prep=el('button','btn sm',es1ano?'Preparar contrato':'Preparar prórroga');prep.type='button';
-  prep.addEventListener('click',()=>prepararDesde(it,es1ano));
+  const _cedNum=it.cedula.replace(/\D/g,'');
+  const _np=dbProrrogasCache[_cedNum]??dbProrrogasCache[it.cedula]??0;
+  const _es1=typeof _np==='number'&&_np>=5;
+  const prep=el('button','btn sm',_es1?'Preparar contrato':'Preparar pr\u00f3rroga');prep.type='button';
+  prep.addEventListener('click',()=>prepararDesde(it,_es1));
   const del=el('button','btn sm ghost','Quitar');del.type='button';
   del.addEventListener('click',async()=>{
     if(del.dataset.ask){try{await api('/seguimiento/'+it.cedula,{method:'DELETE'});refreshAlertas()}catch(e){del.textContent='No se pudo quitar'}}
