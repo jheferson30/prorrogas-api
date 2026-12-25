@@ -682,7 +682,7 @@ function renderAlerts(){
   $('masAdelante').textContent=d.mas_adelante?`${d.mas_adelante} ${d.mas_adelante===1?'contrato vence':'contratos vencen'} más adelante`:'';
   const todos=(d.items||[]).concat(d.vencidos||[]);
   const nPend=todos.filter(x=>!x.preaviso_entregado&&!x.firmada&&x.clase!=='bad').length;
-  const nPre =todos.filter(x=>x.preaviso_entregado&&!x.firmada).length;
+  const nPre =(d.items||[]).filter(x=>x.preaviso_entregado&&!x.firmada).length;
   const nVenc=(d.vencidos||[]).length;
   $('stBadgePend').textContent=nPend;$('stBadgePend').hidden=!nPend;
   $('stBadgePre').textContent=nPre;$('stBadgePre').hidden=!nPre;
@@ -1335,6 +1335,7 @@ async function init(){
     ['cNombre','cCedula','cCargo','cDireccion','cCorreo','cSalario','cNacimiento','cNroContrato','cVence','cInicio','cNuevoVenc','cPreaviso','cLugarNacimiento'].forEach(id=>$(id).value='');
     $('cCliente').value='';$('cZona').value='';renderCClienteBox();renderCCenterBox();cMsg('');cRefresh()
   });
+  $('stPendiente').addEventListener('click',()=>setSubTab('pendiente'));
   $('stPreaviso').addEventListener('click',()=>setSubTab('preaviso'));
   $('stFirmada').addEventListener('click',()=>setSubTab('firmada'));
   $('stVencidos').addEventListener('click',()=>setSubTab('vencidos'));
