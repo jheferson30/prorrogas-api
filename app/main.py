@@ -262,9 +262,20 @@ async def documentos(request: Request):
         nombre = docs.nombre_archivo(clave_doc, d.nombre)
 
     if d.registrar:
-        cargo_previo = seguimiento_previo.get("cargo", "") if seguimiento_previo else ""
-        ingreso_previo = seguimiento_previo.get("ingreso") if seguimiento_previo else None
-        nro_prev = seguimiento_previo.get("nro_contrato") if seguimiento_previo else None
+        cargo_previo    = d.cargo or (seguimiento_previo.get("cargo", "") if seguimiento_previo else "") or ""
+        ingreso_previo  = seguimiento_previo.get("ingreso") if seguimiento_previo else None
+        nro_prev        = seguimiento_previo.get("nro_contrato") if seguimiento_previo else None
+        # Datos extra: usar los del formulario; si vienen vacíos, conservar lo que ya había en funcionarios
+        func_previo = await run_in_threadpool(repo.obtener_funcionario, re.sub(r"\D", "", d.cedula))
+        def _prev(campo, nuevo):
+            return nuevo or (func_previo.get(campo, "") if func_previo else "") or ""
+        def _prev_date(campo, nuevo):
+            return nuevo or (func_previo.get(campo) if func_previo else None)
+        dir_trab   = _prev("direccion",        d.direccion_trabajador)
+        correo_trab= _prev("correo",           d.correo_trabajador)
+        salario_   = _prev("salario",          d.salario)
+        fnac_      = _prev_date("fecha_nacimiento", d.fecha_nacimiento)
+        lnac_      = _prev("lugar_nacimiento", d.lugar_nacimiento)
         # Registrar evento primero — si ya existía (descarga duplicada) devuelve None
         evento_insertado = await run_in_threadpool(
             repo.registrar_evento_contrato,
@@ -285,7 +296,9 @@ async def documentos(request: Request):
         )
         await run_in_threadpool(
             repo.guardar_funcionario,
-            d.cedula, d.nombre, cargo_previo, zona["zona"], ingreso_previo
+            d.cedula, d.nombre, cargo_previo, zona["zona"], ingreso_previo,
+            "F", True,
+            dir_trab, correo_trab, salario_, fnac_, lnac_
         )
     return Response(contenido, media_type=tipo, headers={"Content-Disposition": _cd(nombre)})
 
