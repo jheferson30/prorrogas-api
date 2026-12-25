@@ -210,8 +210,11 @@ async def documentos(request: Request):
     es_contrato_1_ano = total_prorrogas >= 3
 
     if es_contrato_1_ano:
-        # Forzar tipo y duración
-        clave = "contrato_1_ano" if clave != "zip" else "zip_1_ano"
+        # Solo forzar contrato_1_ano si no se pidió explícitamente el preaviso
+        if clave == "zip":
+            clave = "zip_1_ano"
+        elif clave != "preaviso":
+            clave = "contrato_1_ano"
         if d.meses != 12:
             raise HTTPException(422, "Prórroga 4 en adelante: la duración debe ser 12 meses (contrato a 1 año)")
         tipo_evento = "contrato_1_ano"
