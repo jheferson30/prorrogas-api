@@ -1375,7 +1375,7 @@ async function init(){
     const t=$('impPaste').value;if(!t.trim()){imsg('Pega las filas en el cuadro de texto primero.','err');return}
     subirImportar(new Blob([t],{type:'text/plain'}),'pegado.csv');$('impPaste').value=''});
   $('impExport').addEventListener('click',exportarSeguimiento);
-  document.addEventListener('visibilitychange',()=>{if(!document.hidden)refreshAlertas()});
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden&&$('viewAlert')&&!$('viewAlert').hidden)refreshAlertas()});
   refresh();
   try{
     const s=await api('/salud');PRE_DIAS=s.preaviso_dias;$('diasPre').value=String(PRE_DIAS);
