@@ -236,6 +236,7 @@ async def documentos(request: Request):
         correo_trabajador=d.correo_trabajador,
         salario=d.salario,
         fecha_nacimiento=d.fecha_nacimiento,
+        lugar_nacimiento=d.lugar_nacimiento,
     )
     if clave_doc == "zip":
         if es_contrato_1_ano:

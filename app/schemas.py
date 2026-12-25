@@ -87,6 +87,7 @@ class DocumentoIn(BaseModel):
     correo_trabajador: str = ""
     salario: str = ""
     fecha_nacimiento: date | None = None
+    lugar_nacimiento: str = ""
     # Si no vienen, se calculan a partir de vence_actual y meses
     inicio: date | None = None
     nuevo_vencimiento: date | None = None

@@ -61,7 +61,7 @@ def construir_valores(*, nombre, cedula, num_contrato, ciudad, zona, meses,
                       fecha_contrato, inicio, nuevo_vencimiento, fecha_preaviso,
                       fecha_firma, fecha_ingreso=None, cliente=None, cargo="",
                       direccion_trabajador="", correo_trabajador="",
-                      salario="", fecha_nacimiento=None) -> dict:
+                      salario="", fecha_nacimiento=None, lugar_nacimiento="") -> dict:
     """Valores que reemplazan los marcadores {{...}} de las plantillas."""
     blanco = lambda n: "_" * n  # noqa: E731
     fecha_ref = fecha_contrato or fecha_ingreso
@@ -76,6 +76,7 @@ def construir_valores(*, nombre, cedula, num_contrato, ciudad, zona, meses,
         "DIRECCION_TRABAJADOR": direccion_trabajador or blanco(30),
         "CORREO_TRABAJADOR":    correo_trabajador or blanco(30),
         "FECHA_NACIMIENTO": fecha_texto(fecha_nacimiento) if fecha_nacimiento else blanco(20),
+        "LUGAR_NACIMIENTO": lugar_nacimiento or blanco(15),
         # --- datos del cliente/caja de compensación ---
         "CLIENTE_CORTO":    cliente["nombre_corto"]    if cliente else blanco(20),
         "CLIENTE_COMPLETO": cliente["nombre_completo"] if cliente else blanco(40),

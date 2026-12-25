@@ -129,9 +129,10 @@ td input{padding:6px 8px}
   <header>
     <h1>Prórrogas de contrato</h1>
     <div class="tabs" role="tablist">
-      <button class="tab" id="tabGen" role="tab" aria-selected="true" type="button">Generar prórroga</button>
-      <button class="tab" id="tabAlert" role="tab" aria-selected="false" type="button">Alertas<span class="badge" id="badge" hidden>0</span></button>
-      <button class="tab" id="tabDB" role="tab" aria-selected="false" type="button">Base de datos</button>
+      <button class="tab" id="tabGen"      role="tab" aria-selected="true"  type="button">Generar prórroga</button>
+      <button class="tab" id="tabContrato" role="tab" aria-selected="false" type="button">Generar contrato</button>
+      <button class="tab" id="tabAlert"    role="tab" aria-selected="false" type="button">Alertas<span class="badge" id="badge" hidden>0</span></button>
+      <button class="tab" id="tabDB"       role="tab" aria-selected="false" type="button">Base de datos</button>
     </div>
   </header>
   <div class="sub" style="margin:-8px 0 16px">VISE LTDA · Recursos Humanos</div>
@@ -237,7 +238,104 @@ td input{padding:6px 8px}
       </section>
     </div>
   </div>
-  <section id="viewAlert" hidden>
+  <!-- ═══ GENERAR CONTRATO A 1 AÑO ══════════════════════════════════════ -->
+<section id="viewContrato" hidden>
+  <div class="grid">
+    <div>
+      <section class="card">
+        <h2>Trabajador</h2>
+        <div class="f"><label for="cNombre">Nombre completo</label>
+          <input id="cNombre" class="up" autocomplete="off" placeholder="NOMBRES Y APELLIDOS"></div>
+        <div class="row">
+          <div class="f"><label for="cCedula">Cédula</label>
+            <input id="cCedula" inputmode="numeric" autocomplete="off" placeholder="1.000.000.000"></div>
+          <div class="f"><label for="cCargo">Cargo</label>
+            <input id="cCargo" autocomplete="off" placeholder="VIGILANTE"></div>
+        </div>
+        <div class="row">
+          <div class="f"><label for="cDireccion">Dirección del trabajador</label>
+            <input id="cDireccion" autocomplete="off" placeholder="CALLE 10 # 7-21 B/ TRIANA"></div>
+          <div class="f"><label for="cCorreo">Correo electrónico</label>
+            <input id="cCorreo" type="email" autocomplete="off" placeholder="correo@gmail.com"></div>
+        </div>
+        <div class="row">
+          <div class="f"><label for="cSalario">Salario básico</label>
+            <input id="cSalario" autocomplete="off" placeholder="$ 1.750.905"></div>
+          <div class="f"><label for="cNacimiento">Fecha de nacimiento</label>
+            <input id="cNacimiento" type="date"></div>
+        </div>
+        <div class="f"><label for="cLugarNacimiento">Ciudad de nacimiento</label>
+          <input id="cLugarNacimiento" autocomplete="off" placeholder="BOGOTÁ"></div>
+      </section>
+
+      <section class="card">
+        <h2>Contrato</h2>
+        <div class="row">
+          <div class="f"><label for="cVence">Vence actualmente el</label>
+            <input id="cVence" type="date"></div>
+          <div class="f"><label for="cNroContrato">N° de contrato</label>
+            <input id="cNroContrato" inputmode="numeric" placeholder="5"></div>
+        </div>
+        <div class="f"><label for="cCliente">Cliente / Caja de compensación</label>
+          <select id="cCliente"><option value="">Elige el cliente…</option></select>
+          <div id="cClienteBox" class="center" style="display:none"></div>
+        </div>
+        <div class="f"><label for="cZona">Zona del trabajador</label>
+          <select id="cZona"></select>
+          <div id="cCenterBox" class="center"></div>
+        </div>
+      </section>
+
+      <details class="card" id="clientesCard">
+        <summary>Clientes / Cajas de compensación <span class="chip" id="clienteCount"></span></summary>
+        <p class="hint" style="margin:8px 0 0">Esta lista aparece en el selector de arriba y se guarda en el servidor.</p>
+        <div class="tw"><table>
+          <thead><tr><th style="width:18%">Nombre corto</th><th style="width:28%">Nombre completo</th><th style="width:12%">N° contrato</th><th>Dirección</th><th style="width:36px"></th></tr></thead>
+          <tbody id="clienteRows"></tbody>
+        </table></div>
+        <div class="actions">
+          <button class="btn sm" id="addCliente" type="button">Agregar cliente</button>
+        </div>
+        <div class="msg" id="clienteMsg"></div>
+      </details>
+    </div>
+
+    <div>
+      <section class="card">
+        <h2>Fechas del contrato</h2>
+        <div class="calc">
+          <div class="f"><label for="cInicio">Inicio</label>
+            <input id="cInicio" type="date"><span class="hint">1 día después del vencimiento</span></div>
+          <div class="f"><label for="cNuevoVenc">Nuevo vencimiento</label>
+            <input id="cNuevoVenc" type="date"><span class="hint">12 meses fijos</span></div>
+          <div class="f"><label for="cPreaviso">Fecha del preaviso</label>
+            <input id="cPreaviso" type="date"></div>
+          <div class="f"><label>Duración</label>
+            <input value="12 meses" disabled style="opacity:.6"></div>
+        </div>
+      </section>
+
+      <section class="card">
+        <h2>Documentos</h2>
+        <ul class="docs">
+          <li><div><b>Contrato a 1 año</b><span id="sCont1ano">Contrato término fijo</span></div>
+            <button class="btn sm" id="dlCont1ano" type="button">Descargar</button></li>
+          <li><div><b>Preaviso</b><span id="sContPre">Aviso de vencimiento</span></div>
+            <button class="btn sm" id="dlContPre" type="button">Descargar</button></li>
+        </ul>
+        <label class="chk"><input type="checkbox" id="cRegistrar" checked> Registrar en Alertas al descargar</label>
+        <div class="actions">
+          <button class="btn primary" id="dlContZip" type="button">Descargar contrato + preaviso (.zip)</button>
+          <button class="btn ghost" id="cLimpiar" type="button">Limpiar</button>
+        </div>
+        <div class="missing" id="cMissing"></div>
+        <div class="msg" id="cMsg" role="status"></div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section id="viewAlert" hidden>
     <div id="bannerFirmas" class="msg warn" hidden style="margin-bottom:12px;padding:10px 14px;border-radius:8px;background:var(--warn-soft);color:var(--warn);font-weight:500"></div>
     <div class="tiles">
       <div class="tile" id="tilePre"><b id="tPre">0</b><span>Preaviso por entregar</span></div>
@@ -530,13 +628,15 @@ async function descargar(which){
 let PRE_DIAS=35,alertData=null;
 const rel=n=>n===0?'hoy':n===1?'mañana':n===-1?'ayer':n>1?`en ${n} días`:`hace ${-n} días`;
 function showTab(which){
-  const gen=which==='gen', alert=which==='alert', db=which==='db';
-  $('viewGen').hidden=!gen;$('viewAlert').hidden=!alert;$('viewDB').hidden=!db;
+  const gen=which==='gen', cont=which==='contrato', alert=which==='alert', db=which==='db';
+  $('viewGen').hidden=!gen;$('viewContrato').hidden=!cont;$('viewAlert').hidden=!alert;$('viewDB').hidden=!db;
   $('tabGen').setAttribute('aria-selected',String(gen));
+  $('tabContrato').setAttribute('aria-selected',String(cont));
   $('tabAlert').setAttribute('aria-selected',String(alert));
   $('tabDB').setAttribute('aria-selected',String(db));
   if(alert)refreshAlertas();
   if(db)refreshDB();
+  if(cont){renderCZona();renderCClienteBox();}
 }
 async function refreshAlertas(){
   try{
@@ -650,6 +750,10 @@ function renderAlertItem(it){
   a.append(who,dates,side);return a;
 }
 function prepararDesde(it, es1ano){
+  if(es1ano){
+    prepararContrato(it);
+    return;
+  }
   showTab('gen');
   $('nombre').value=it.nombre||'';$('cedula').value=fmtCedula(it.cedula||'');
   if(it.nro_contrato)$('numcontrato').value=String(it.nro_contrato);
@@ -897,13 +1001,12 @@ function filaDB(f){
   btnEdit.addEventListener('click',()=>abrirModalEditar(f));
   tdEdit.append(btnEdit);tr.append(tdEdit);
 
-  // Botón Preparar prórroga
+  // Botón Preparar prórroga / contrato
   const tdBtn=document.createElement('td');
-  const btnPre=el('button','btn sm','Preparar prórroga');btnPre.type='button';
+  const btnPre=el('button','btn sm',es1ano?'Preparar contrato':'Preparar prórroga');btnPre.type='button';
   btnPre.addEventListener('click',()=>{
     prepararDesde({nombre:f.nombre,cedula:f.cedula,zona:f.zona,
-                   vence:f.vence,nro_contrato:f.nro_contrato});
-    showTab('gen');
+                   vence:f.vence,nro_contrato:f.nro_contrato,cargo:f.cargo},es1ano);
   });
   tdBtn.append(btnPre);tr.append(tdBtn);
   return tr;
@@ -1016,6 +1119,156 @@ function abrirModalEditar(f){
   document.getElementById('ef_nombre').focus();
 }
 
+/* ---------- Generar contrato a 1 año ---------- */
+let clientes=[];
+async function cargarClientes(){
+  try{
+    clientes=await api('/clientes');
+    const sel=$('cCliente');
+    sel.textContent='';sel.add(new Option('Elige el cliente…',''));
+    clientes.forEach(c=>sel.add(new Option(c.nombre_corto,String(c.id))));
+    renderClienteTable();
+  }catch(e){}
+}
+function cmsg(t,c){const m=$('clienteMsg');if(!m)return;m.textContent=t;m.className='msg '+(c||'')}
+function renderClienteTable(){
+  const tb=$('clienteRows');if(!tb)return;
+  tb.textContent='';
+  const chip=$('clienteCount');if(chip)chip.textContent=clientes.length;
+  clientes.forEach((c,i)=>{
+    const tr=document.createElement('tr');
+    ['nombre_corto','nombre_completo','nro_contrato','direccion'].forEach(campo=>{
+      const td=document.createElement('td');
+      const inp=document.createElement('input');
+      inp.value=c[campo]||'';
+      inp.placeholder=campo==='nombre_corto'?'COMFACUNDI':campo==='nombre_completo'?'CAJA COLOMBIANA…':campo==='nro_contrato'?'100-218':'AV. CALLE 26…';
+      inp.style.cssText='width:100%;box-sizing:border-box';
+      inp.addEventListener('input',()=>{clientes[i][campo]=inp.value.trim();});
+      inp.addEventListener('change',guardarClientes);
+      td.append(inp);tr.append(td);
+    });
+    const tdDel=document.createElement('td');
+    const del=document.createElement('button');del.textContent='✕';del.className='btn sm ghost';del.type='button';
+    del.addEventListener('click',()=>{clientes.splice(i,1);guardarClientes()});
+    tdDel.append(del);tr.append(tdDel);
+    tb.append(tr);
+  });
+}
+async function guardarClientes(){
+  try{
+    cmsg('Guardando…');
+    const limpios=clientes.filter(c=>(c.nombre_corto||'').trim());
+    if(!limpios.length){cmsg('Debe haber al menos un cliente.','err');return;}
+    clientes=await api('/clientes',{method:'PUT',body:JSON.stringify(limpios)});
+    const sel=$('cCliente');const prev=sel.value;
+    sel.textContent='';sel.add(new Option('Elige el cliente…',''));
+    clientes.forEach(c=>sel.add(new Option(c.nombre_corto,String(c.id))));
+    if(prev&&[...sel.options].some(o=>o.value===prev))sel.value=prev;
+    renderClienteTable();
+    cmsg('Guardado.','ok');
+  }catch(e){cmsg(e.message,'err')}
+}
+function renderCClienteBox(){
+  const c=clientes.find(x=>x.id===+$('cCliente').value);
+  const b=$('cClienteBox');
+  if(!c){b.style.display='none';return;}
+  b.style.display='';b.className='center';
+  b.textContent='';
+  const t=document.createElement('strong');t.textContent=c.nombre_completo||c.nombre_corto;
+  b.append(t,document.createElement('br'),document.createTextNode((c.nro_contrato?'Contrato: '+c.nro_contrato:'')+(c.direccion?' · '+c.direccion:'')));
+}
+function renderCZona(){
+  const sel=$('cZona'),prev=sel.value;sel.textContent='';
+  sel.add(new Option('Elige la zona…',''));
+  zonas.forEach((z,i)=>{if(z.zona)sel.add(new Option(z.zona,String(i)))});
+  if(prev&&[...sel.options].some(o=>o.value===prev))sel.value=prev;
+  renderCCenterBox();
+}
+function renderCCenterBox(){
+  const b=$('cCenterBox'),z=zonas[+$('cZona').value];
+  if(!z){b.className='center none';b.textContent='Elige una zona para ver el centro médico.';return;}
+  b.className='center';b.textContent='';
+  const t=document.createElement('strong');t.textContent=z.centro||'(sin centro)';
+  b.append(t,document.createElement('br'),document.createTextNode((z.direccion||'')+(z.horario?' · '+z.horario:'')));
+}
+function cRecalc(){
+  const v=parse($('cVence').value);
+  if(v){
+    const ini=addDays(v,1);
+    $('cInicio').value=fmt(ini);
+    $('cNuevoVenc').value=fmt(endOfTerm(ini,12));
+    $('cPreaviso').value=fmt(addDays(endOfTerm(ini,12),-35));
+  }
+  cRefresh();
+}
+function cRefresh(){
+  const miss=[];
+  if(!$('cNombre').value.trim())miss.push('nombre');
+  if(!$('cCedula').value.trim())miss.push('cédula');
+  if(!$('cVence').value)miss.push('fecha de vencimiento');
+  if(!$('cZona').value)miss.push('zona');
+  if(!$('cInicio').value||!$('cNuevoVenc').value)miss.push('fechas calculadas');
+  const ok=!miss.length;
+  ['dlCont1ano','dlContPre','dlContZip'].forEach(id=>$(id).disabled=!ok);
+  $('cMissing').textContent=ok?'':'Falta: '+miss.join(', ')+'.';
+  const ini=parse($('cInicio').value),nv=parse($('cNuevoVenc').value);
+  $('sCont1ano').textContent=ini?`Desde ${txt(ini)} · 12 meses`:'Contrato término fijo';
+  $('sContPre').textContent=nv?`Vence ${txt(nv)}`:'Aviso de vencimiento';
+}
+function cPayload(){
+  const z=zonas[+$('cZona').value];
+  const cl=clientes.find(x=>x.id===+$('cCliente').value)||null;
+  return{
+    nombre:$('cNombre').value.trim().toUpperCase(),
+    cedula:$('cCedula').value.trim(),
+    num_contrato:$('cNroContrato').value.trim(),
+    zona:z?z.zona:'',
+    meses:12,
+    vence_actual:$('cVence').value,
+    inicio:$('cInicio').value||null,
+    nuevo_vencimiento:$('cNuevoVenc').value||null,
+    fecha_preaviso:$('cPreaviso').value||null,
+    fecha_firma:$('cInicio').value||null,
+    cargo:$('cCargo').value.trim(),
+    direccion_trabajador:$('cDireccion').value.trim(),
+    correo_trabajador:$('cCorreo').value.trim(),
+    salario:$('cSalario').value.trim(),
+    fecha_nacimiento:$('cNacimiento').value||null,
+    lugar_nacimiento:$('cLugarNacimiento').value.trim().toUpperCase(),
+    cliente_id:cl?cl.id:null,
+    registrar:$('cRegistrar').checked,
+  };
+}
+function cMsg(t,c){const m=$('cMsg');m.textContent=t;m.className='msg '+(c||'')}
+async function cDescargar(which){
+  const p=cPayload();
+  if(!p.nombre||!p.cedula||!p.zona||!p.vence_actual){cMsg('Completa los campos obligatorios.','err');return;}
+  cMsg('Preparando…');
+  try{
+    const ep=which==='zip'?'contrato_1_ano':'contrato_1_ano';  // zip o individual
+    const r=await fetch('/api/documentos/'+(which==='zip'?'zip':which),{
+      method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(p)});
+    if(!r.ok){let m='Error '+r.status;try{const j=await r.json();m=j.detail||m}catch(e){}throw new Error(m)}
+    const nombre=cleanName(p.nombre);
+    saveBlob(await r.blob(),which==='zip'?`Contrato 1 ano - ${nombre}.zip`:`${which==='contrato_1_ano'?'Contrato 1 ano':'Preaviso'} - ${nombre}.docx`);
+    cMsg('Descargado.','ok');
+    if(p.registrar)refreshAlertas();
+  }catch(e){cMsg(e.message,'err')}
+}
+function prepararContrato(it){
+  showTab('contrato');
+  $('cNombre').value=it.nombre||'';
+  $('cCedula').value=fmtCedula(it.cedula||'');
+  $('cCargo').value=it.cargo||'';
+  if(it.nro_contrato)$('cNroContrato').value=String(it.nro_contrato);
+  const zi=zonas.findIndex(z=>z.zona===it.zona);
+  $('cZona').value=zi>=0?String(zi):'';renderCCenterBox();
+  $('cVence').value=it.vence||'';
+  cRecalc();
+  cMsg('Datos cargados. Completa dirección, correo y salario.','ok');
+  window.scrollTo(0,0);
+}
+
 /* ---------- arranque ---------- */
 async function init(){
   for(let i=1;i<=12;i++)$('meses').add(new Option(i===1?'1 mes':i+' meses',String(i)));
@@ -1054,9 +1307,34 @@ async function init(){
     if(zonas.length&&$('zona').value==='')$('zona').value='0';renderCenter();recalcFromVenc();
     msg('Son datos de ejemplo. Cámbialos antes de descargar.','warn')});
   $('tabGen').addEventListener('click',()=>showTab('gen'));
+  $('tabContrato').addEventListener('click',()=>showTab('contrato'));
   $('tabAlert').addEventListener('click',()=>showTab('alert'));
   $('tabDB').addEventListener('click',()=>showTab('db'));
-  $('stPendiente').addEventListener('click',()=>setSubTab('pendiente'));
+  // Eventos contrato
+  $('cNombre').addEventListener('input',e=>{const p=e.target.selectionStart;e.target.value=e.target.value.toUpperCase();e.target.setSelectionRange(p,p);cRefresh()});
+  $('cCedula').addEventListener('input',e=>{e.target.value=fmtCedula(e.target.value);cRefresh()});
+  ['cCargo','cDireccion','cCorreo','cNacimiento','cNroContrato','cLugarNacimiento'].forEach(id=>$(id).addEventListener('input',cRefresh));
+  $('cSalario').addEventListener('input',e=>{
+    const raw=e.target.value.replace(/[^\d]/g,'');
+    if(raw===''){e.target.value='';cRefresh();return;}
+    e.target.value='$ '+raw.replace(/\B(?=(\d{3})+(?!\d))/g,'.');
+    cRefresh();
+  });
+  $('cVence').addEventListener('input',cRecalc);
+  $('cZona').addEventListener('change',()=>{renderCCenterBox();cRefresh()});
+  $('cCliente').addEventListener('change',renderCClienteBox);
+  $('dlCont1ano').addEventListener('click',()=>cDescargar('contrato_1_ano'));
+  $('dlContPre').addEventListener('click',()=>cDescargar('preaviso'));
+  $('dlContZip').addEventListener('click',()=>cDescargar('zip'));
+  $('addCliente').addEventListener('click',()=>{
+    clientes.push({nombre_corto:'',nombre_completo:'',nro_contrato:'',direccion:''});
+    renderClienteTable();
+    const r=$('clienteRows').lastElementChild;if(r)r.querySelector('input').focus();
+  });
+  $('cLimpiar').addEventListener('click',()=>{
+    ['cNombre','cCedula','cCargo','cDireccion','cCorreo','cSalario','cNacimiento','cNroContrato','cVence','cInicio','cNuevoVenc','cPreaviso','cLugarNacimiento'].forEach(id=>$(id).value='');
+    $('cCliente').value='';$('cZona').value='';renderCClienteBox();renderCCenterBox();cMsg('');cRefresh()
+  });
   $('stPreaviso').addEventListener('click',()=>setSubTab('preaviso'));
   $('stFirmada').addEventListener('click',()=>setSubTab('firmada'));
   $('stVencidos').addEventListener('click',()=>setSubTab('vencidos'));
@@ -1080,6 +1358,7 @@ async function init(){
       ?'Los datos se guardan en PostgreSQL, en este equipo.'
       :'Modo demostración: los datos se pierden al apagar el servidor.';
     zonas=await api('/zonas');
+    await cargarClientes();
   }catch(e){
     msg('No se pudo conectar con la API: '+e.message,'err');
   }
