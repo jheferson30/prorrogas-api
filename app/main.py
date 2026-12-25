@@ -262,7 +262,8 @@ async def documentos(request: Request):
         nombre = docs.nombre_archivo(clave_doc, d.nombre)
 
     if d.registrar:
-        cargo_previo    = d.cargo or (seguimiento_previo.get("cargo", "") if seguimiento_previo else "") or ""        ingreso_previo  = seguimiento_previo.get("ingreso") if seguimiento_previo else None
+        cargo_previo    = d.cargo or (seguimiento_previo.get("cargo", "") if seguimiento_previo else "") or ""
+        ingreso_previo  = seguimiento_previo.get("ingreso") if seguimiento_previo else None
         nro_prev        = seguimiento_previo.get("nro_contrato") if seguimiento_previo else None
         # Datos extra: usar los del formulario; si vienen vacíos, conservar lo que ya había en funcionarios
         func_previo = await run_in_threadpool(repo.obtener_funcionario, re.sub(r"\D", "", d.cedula))
