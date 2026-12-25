@@ -105,7 +105,18 @@ class PgRepo:
                     nombre             = EXCLUDED.nombre,
                     zona               = EXCLUDED.zona,
                     vence              = EXCLUDED.vence,
-                    preaviso_entregado = EXCLUDED.preaviso_entregado,
+                    preaviso_entregado = CASE
+                        WHEN seguimiento.vence <> EXCLUDED.vence THEN FALSE
+                        ELSE EXCLUDED.preaviso_entregado
+                    END,
+                    firmada            = CASE
+                        WHEN seguimiento.vence <> EXCLUDED.vence THEN FALSE
+                        ELSE seguimiento.firmada
+                    END,
+                    fecha_firmada      = CASE
+                        WHEN seguimiento.vence <> EXCLUDED.vence THEN NULL
+                        ELSE seguimiento.fecha_firmada
+                    END,
                     cargo              = EXCLUDED.cargo,
                     nro_contrato       = EXCLUDED.nro_contrato,
                     ingreso            = EXCLUDED.ingreso,
@@ -144,13 +155,21 @@ class PgRepo:
                                 cargo         = EXCLUDED.cargo,
                                 nro_contrato  = EXCLUDED.nro_contrato,
                                 ingreso       = EXCLUDED.ingreso,
+                                firmada       = CASE
+                                    WHEN seguimiento.vence <> EXCLUDED.vence THEN FALSE
+                                    ELSE seguimiento.firmada
+                                END,
+                                fecha_firmada = CASE
+                                    WHEN seguimiento.vence <> EXCLUDED.vence THEN NULL
+                                    ELSE seguimiento.fecha_firmada
+                                END,
                                 actualizado   = now()
                             """,
                             (f.cedula, f.nombre, f.zona, f.vence,
                              f.cargo, f.nro_contrato, f.ingreso),
                         )
                     else:
-                        # Excel de alertas: si vence cambió, resetear preaviso
+                        # Excel de alertas: si vence cambió, resetear preaviso y firmada
                         cur.execute(
                             """
                             INSERT INTO seguimiento
@@ -168,6 +187,14 @@ class PgRepo:
                                     WHEN seguimiento.vence <> EXCLUDED.vence
                                     THEN FALSE
                                     ELSE EXCLUDED.preaviso_entregado
+                                END,
+                                firmada            = CASE
+                                    WHEN seguimiento.vence <> EXCLUDED.vence THEN FALSE
+                                    ELSE seguimiento.firmada
+                                END,
+                                fecha_firmada      = CASE
+                                    WHEN seguimiento.vence <> EXCLUDED.vence THEN NULL
+                                    ELSE seguimiento.fecha_firmada
                                 END,
                                 actualizado        = now()
                             """,

@@ -35,7 +35,9 @@ def _hoy() -> date:
     """Fecha actual en la zona horaria de Colombia (no UTC)."""
     from datetime import datetime
     return datetime.now(_BOGOTA).date()
-    import unicodedata
+
+
+def _sin_tildes(texto: str) -> str:
     return unicodedata.normalize("NFKD", texto or "").encode("ascii", "ignore").decode().lower().strip()
 
 
@@ -112,10 +114,16 @@ async def seguimiento_listar(request: Request):
 
 async def seguimiento_guardar(request: Request):
     d = await _leer(request, SeguimientoIn)
+    repo = _repo(request)
+    # Conservar cargo, nro_contrato e ingreso si el formulario los manda vacíos
+    previo = await run_in_threadpool(repo.obtener_seguimiento, re.sub(r"\D", "", d.cedula))
+    cargo      = d.cargo       or (previo.get("cargo")       if previo else "") or ""
+    nro        = d.nro_contrato if d.nro_contrato is not None else (previo.get("nro_contrato") if previo else None)
+    ingreso    = d.ingreso      or (previo.get("ingreso")     if previo else None)
     fila = await run_in_threadpool(
-        _repo(request).guardar_seguimiento,
+        repo.guardar_seguimiento,
         d.cedula, d.nombre, d.zona, d.vence, d.preaviso_entregado,
-        d.cargo, d.nro_contrato, d.ingreso
+        cargo, nro, ingreso
     )
     return _Json(fila, status_code=201)
 
@@ -257,7 +265,13 @@ async def documentos(request: Request):
         cargo_previo = seguimiento_previo.get("cargo", "") if seguimiento_previo else ""
         ingreso_previo = seguimiento_previo.get("ingreso") if seguimiento_previo else None
         nro_prev = seguimiento_previo.get("nro_contrato") if seguimiento_previo else None
-        nuevo_nro = (nro_prev + 1) if nro_prev else None
+        # Registrar evento primero — si ya existía (descarga duplicada) devuelve None
+        evento_insertado = await run_in_threadpool(
+            repo.registrar_evento_contrato,
+            d.cedula, d.inicio, d.nuevo_vencimiento, d.meses, tipo_evento, nro_prev
+        )
+        # Solo subir el número de contrato si el evento realmente se insertó
+        nuevo_nro = (nro_prev + 1) if (nro_prev and evento_insertado) else nro_prev
         await run_in_threadpool(
             repo.guardar_seguimiento,
             d.cedula, d.nombre, zona["zona"], d.nuevo_vencimiento, False,
@@ -272,10 +286,6 @@ async def documentos(request: Request):
         await run_in_threadpool(
             repo.guardar_funcionario,
             d.cedula, d.nombre, cargo_previo, zona["zona"], ingreso_previo
-        )
-        await run_in_threadpool(
-            repo.registrar_evento_contrato,
-            d.cedula, d.inicio, d.nuevo_vencimiento, d.meses, tipo_evento, nuevo_nro
         )
     return Response(contenido, media_type=tipo, headers={"Content-Disposition": _cd(nombre)})
 
@@ -361,13 +371,15 @@ async def funcionario_actualizar(request: Request):
         )
     # Actualizar número de prórrogas previas si viene el campo
     if "prorrogas_previas" in datos:
-        nuevas = int(datos["prorrogas_previas"])
+        try:
+            nuevas = int(datos["prorrogas_previas"])
+        except (TypeError, ValueError):
+            raise HTTPException(422, "prorrogas_previas debe ser un número entero")
+        if nuevas < 0 or nuevas > 10:
+            raise HTTPException(422, "prorrogas_previas debe estar entre 0 y 10")
         actuales = await run_in_threadpool(repo.contar_prorrogas, cedula)
         if nuevas != actuales:
-            # Estrategia: borrar todos y recriar la cantidad indicada con fechas ficticias
-            # (solo cambia el contador — las fechas reales se cargarán desde el historial real)
             await run_in_threadpool(repo.ajustar_prorrogas_previas, cedula, nuevas)
-            dbProrrogasCache_key = cedula  # marcar para refrescar en el cliente
     func2 = await run_in_threadpool(repo.obtener_funcionario, cedula)
     seg2  = await run_in_threadpool(repo.obtener_seguimiento, cedula) or {}
     total = await run_in_threadpool(repo.contar_prorrogas, cedula)
