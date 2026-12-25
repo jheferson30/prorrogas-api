@@ -627,14 +627,14 @@ async function descargar(which){
 /* ---------- alertas ---------- */
 let PRE_DIAS=35,alertData=null;
 const rel=n=>n===0?'hoy':n===1?'mañana':n===-1?'ayer':n>1?`en ${n} días`:`hace ${-n} días`;
-function showTab(which){
+function showTab(which, {silencioso=false}={}){
   const gen=which==='gen', cont=which==='contrato', alert=which==='alert', db=which==='db';
   $('viewGen').hidden=!gen;$('viewContrato').hidden=!cont;$('viewAlert').hidden=!alert;$('viewDB').hidden=!db;
   $('tabGen').setAttribute('aria-selected',String(gen));
   $('tabContrato').setAttribute('aria-selected',String(cont));
   $('tabAlert').setAttribute('aria-selected',String(alert));
   $('tabDB').setAttribute('aria-selected',String(db));
-  if(alert)refreshAlertas();
+  if(alert&&!silencioso)refreshAlertas();
   if(db)refreshDB();
   if(cont){renderCZona();renderCClienteBox();}
 }
@@ -755,7 +755,7 @@ function prepararDesde(it, es1ano){
     prepararContrato(it);
     return;
   }
-  showTab('gen');
+  showTab('gen',{silencioso:true});
   $('nombre').value=it.nombre||'';$('cedula').value=fmtCedula(it.cedula||'');
   if(it.nro_contrato)$('numcontrato').value=String(it.nro_contrato);
   const zi=zonas.findIndex(z=>z.zona===it.zona);$('zona').value=zi>=0?String(zi):'';renderCenter();
@@ -1274,7 +1274,7 @@ async function cDescargar(which){
   }catch(e){cMsg(e.message,'err')}
 }
 function prepararContrato(it){
-  showTab('contrato');
+  showTab('contrato',{silencioso:true});
   $('cNombre').value=it.nombre||'';
   $('cCedula').value=fmtCedula(it.cedula||'');
   $('cCargo').value=it.cargo||'';
