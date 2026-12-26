@@ -348,6 +348,9 @@ async def funcionario_actualizar(request: Request):
     """Edición inline desde la tabla de Base de datos."""
     cedula = re.sub(r"\D", "", request.path_params["cedula"])
     repo = _repo(request)
+    ct = request.headers.get("content-type", "")
+    if "application/json" not in ct:
+        raise HTTPException(415, "Content-Type debe ser application/json")
     try:
         datos = await request.json()
     except Exception:

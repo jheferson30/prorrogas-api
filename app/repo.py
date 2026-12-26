@@ -215,7 +215,7 @@ class PgRepo:
 
     def marcar_firmada(self, cedula: str, firmada: bool) -> dict | None:
         with self.pool.connection() as conn:
-            # Si se marca como firmada, actualizar vence con el último fecha_fin registrado
+            # Si se marca como firmada, intentar actualizar vence con el último fecha_fin
             if firmada:
                 ultimo = conn.execute(
                     """
@@ -226,6 +226,7 @@ class PgRepo:
                     (cedula,),
                 ).fetchone()
                 if ultimo:
+                    # Hay evento registrado — actualizar vencimiento al nuevo ciclo
                     conn.execute(
                         """
                         UPDATE seguimiento SET
@@ -238,9 +239,21 @@ class PgRepo:
                         """,
                         (ultimo["fecha_fin"], cedula),
                     )
-                    return conn.execute(
-                        "SELECT * FROM seguimiento WHERE cedula = %s", (cedula,)
-                    ).fetchone()
+                else:
+                    # Sin evento — solo marcar firmada, no tocar vence
+                    conn.execute(
+                        """
+                        UPDATE seguimiento SET
+                            firmada       = TRUE,
+                            fecha_firmada = now(),
+                            actualizado   = now()
+                        WHERE cedula = %s
+                        """,
+                        (cedula,),
+                    )
+                return conn.execute(
+                    "SELECT * FROM seguimiento WHERE cedula = %s", (cedula,)
+                ).fetchone()
             return conn.execute(
                 """
                 UPDATE seguimiento
@@ -409,13 +422,21 @@ class PgRepo:
     def historial_funcionario(self, cedula: str) -> list[dict]:
         """Devuelve todos los eventos contractuales ordenados cronológicamente."""
         with self.pool.connection() as conn:
-            return conn.execute(
+            rows = conn.execute(
                 """
                 SELECT * FROM contratos_prorrogas
                 WHERE cedula = %s ORDER BY numero_evento
                 """,
                 (cedula,),
             ).fetchall()
+            # Marcar prórrogas previas como estimadas para que el frontend las distinga
+            result = []
+            for r in rows:
+                d = dict(r)
+                if d.get("tipo") == "prorroga_previa":
+                    d["estimada"] = True
+                result.append(d)
+            return result
 
     def importar_funcionarios(self, filas) -> None:
         """Sincroniza la tabla funcionarios desde una importación masiva."""
