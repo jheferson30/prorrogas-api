@@ -727,13 +727,15 @@ function renderAlertItem(it){
   const side=el('div','side');side.append(el('span','chip '+it.clase,it.estado));
 
   // Preaviso entregado — siempre visible
-  const chk=el('label','chk'),cb=document.createElement('input');cb.type='checkbox';cb.checked=it.preaviso_entregado;
+  const chk=el('label','chk'),cb=document.createElement('input');cb.type='checkbox';
+  cb.checked=it.firmada?true:it.preaviso_entregado; // en Firmada siempre aparece marcado
+  if(it.firmada)cb.disabled=true;
   cb.addEventListener('change',async()=>{
     try{await api('/seguimiento/'+it.cedula+'/preaviso',{method:'PATCH',body:JSON.stringify({entregado:cb.checked})});refreshAlertas()}
     catch(e){cb.checked=!cb.checked;$('storeNote').textContent=e.message}});
   chk.append(cb,document.createTextNode('Preaviso entregado'));
 
-  // Cláusula firmada — solo visible si preaviso ya fue entregado
+  // Cláusula firmada — solo visible si preaviso ya fue entregado o ya está firmada
   const chkF=el('label','chk'),cbF=document.createElement('input');cbF.type='checkbox';cbF.checked=!!it.firmada;
   if(!it.preaviso_entregado&&!it.firmada) chkF.style.display='none';
   cbF.addEventListener('change',async()=>{
