@@ -726,19 +726,20 @@ function renderAlertItem(it){
     dateCell('Firmar cláusula',it.fecha_firma,rel(it.dias_firma),it.dias_firma<0?'late':(it.dias_firma<=7?'hot':'')));
   const side=el('div','side');side.append(el('span','chip '+it.clase,it.estado));
 
-  // Preaviso entregado
+  // Preaviso entregado — siempre visible
   const chk=el('label','chk'),cb=document.createElement('input');cb.type='checkbox';cb.checked=it.preaviso_entregado;
   cb.addEventListener('change',async()=>{
     try{await api('/seguimiento/'+it.cedula+'/preaviso',{method:'PATCH',body:JSON.stringify({entregado:cb.checked})});refreshAlertas()}
     catch(e){cb.checked=!cb.checked;$('storeNote').textContent=e.message}});
   chk.append(cb,document.createTextNode('Preaviso entregado'));
 
-  // E2: Firmada
+  // Cláusula firmada — solo visible si preaviso ya fue entregado
   const chkF=el('label','chk'),cbF=document.createElement('input');cbF.type='checkbox';cbF.checked=!!it.firmada;
+  if(!it.preaviso_entregado&&!it.firmada) chkF.style.display='none';
   cbF.addEventListener('change',async()=>{
     try{
       await api('/seguimiento/'+it.cedula+'/firmada',{method:'PATCH',body:JSON.stringify({entregado:cbF.checked})});
-      await refreshAlertas();  // refresca datos — la tarjeta desaparece de la subpestaña actual
+      await refreshAlertas();
     }
     catch(e){cbF.checked=!cbF.checked;$('storeNote').textContent=e.message}});
   chkF.append(cbF,document.createTextNode('Cláusula firmada'));

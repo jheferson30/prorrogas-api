@@ -215,6 +215,32 @@ class PgRepo:
 
     def marcar_firmada(self, cedula: str, firmada: bool) -> dict | None:
         with self.pool.connection() as conn:
+            # Si se marca como firmada, actualizar vence con el último fecha_fin registrado
+            if firmada:
+                ultimo = conn.execute(
+                    """
+                    SELECT fecha_fin FROM contratos_prorrogas
+                    WHERE cedula = %s
+                    ORDER BY numero_evento DESC LIMIT 1
+                    """,
+                    (cedula,),
+                ).fetchone()
+                if ultimo:
+                    conn.execute(
+                        """
+                        UPDATE seguimiento SET
+                            vence              = %s,
+                            preaviso_entregado = FALSE,
+                            firmada            = TRUE,
+                            fecha_firmada      = now(),
+                            actualizado        = now()
+                        WHERE cedula = %s
+                        """,
+                        (ultimo["fecha_fin"], cedula),
+                    )
+                    return conn.execute(
+                        "SELECT * FROM seguimiento WHERE cedula = %s", (cedula,)
+                    ).fetchone()
             return conn.execute(
                 """
                 UPDATE seguimiento

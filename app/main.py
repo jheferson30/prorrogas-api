@@ -283,20 +283,24 @@ async def documentos(request: Request):
         )
         # Solo subir el número de contrato si el evento realmente se insertó
         nuevo_nro = (nro_prev + 1) if (nro_prev and evento_insertado) else nro_prev
-        # Solo actualizar seguimiento si el evento es nuevo (primera descarga).
-        # Si es una redescargar (evento_insertado=None), no tocar nada para no perder estados.
-        if evento_insertado:
-            await run_in_threadpool(
-                repo.guardar_seguimiento,
-                d.cedula, d.nombre, zona["zona"], d.nuevo_vencimiento, False,
-                cargo_previo, nuevo_nro, ingreso_previo
-            )
-            await run_in_threadpool(
-                lambda: repo.registrar_historial(
-                    cedula=d.cedula, nombre=d.nombre, zona=zona["zona"], meses=d.meses, inicio=d.inicio,
-                    nuevo_vencimiento=d.nuevo_vencimiento, fecha_preaviso=d.fecha_preaviso,
+        # NO actualizar seguimiento.vence aquí — el vencimiento se actualiza cuando
+        # el usuario marque "Cláusula firmada". El nuevo vence queda en contratos_prorrogas.
+        # Solo actualizar cargo/nro si es primera descarga para no perder datos.
+        if evento_insertado and nro_prev is not None:
+            seg_act = await run_in_threadpool(repo.obtener_seguimiento, re.sub(r"\D", "", d.cedula))
+            if seg_act:
+                await run_in_threadpool(
+                    repo.guardar_seguimiento,
+                    d.cedula, d.nombre, zona["zona"], seg_act["vence"],
+                    seg_act.get("preaviso_entregado", False),
+                    cargo_previo, nuevo_nro, ingreso_previo
                 )
+        await run_in_threadpool(
+            lambda: repo.registrar_historial(
+                cedula=d.cedula, nombre=d.nombre, zona=zona["zona"], meses=d.meses, inicio=d.inicio,
+                nuevo_vencimiento=d.nuevo_vencimiento, fecha_preaviso=d.fecha_preaviso,
             )
+        )
         await run_in_threadpool(
             repo.guardar_funcionario,
             d.cedula, d.nombre, cargo_previo, zona["zona"], ingreso_previo,
