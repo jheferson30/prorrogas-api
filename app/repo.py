@@ -390,18 +390,29 @@ class PgRepo:
             return min(fila["n"] if fila else 0, 5)
 
     def ajustar_prorrogas_previas(self, cedula: str, cantidad: int) -> None:
-        """Ajusta el número de eventos de prórrogas previas cargadas manualmente.
-        Borra los eventos tipo 'prorroga_previa' y crea 'cantidad' nuevos con fechas ficticias.
-        Los eventos reales (tipo 'prorroga') no se tocan."""
+        """Ajusta el número total de prórrogas a 'cantidad'.
+        Borra los eventos tipo 'prorroga_previa' y crea los que falten para llegar a 'cantidad',
+        descontando los eventos reales (prorroga, contrato_1_ano) que ya existen."""
         from datetime import date, timedelta
         with self.pool.connection() as conn:
             with conn.transaction():
+                # Contar eventos reales (no previas)
+                fila = conn.execute(
+                    """
+                    SELECT COUNT(*) AS n FROM contratos_prorrogas
+                    WHERE cedula = %s AND tipo IN ('prorroga', 'contrato_1_ano')
+                    """,
+                    (cedula,),
+                ).fetchone()
+                reales = fila["n"] if fila else 0
+                # Borrar todas las previas
                 conn.execute(
                     "DELETE FROM contratos_prorrogas WHERE cedula = %s AND tipo = 'prorroga_previa'",
                     (cedula,),
                 )
-                if cantidad > 0:
-                    # Crear eventos ficticios con fechas en el pasado
+                # Crear solo las previas necesarias para llegar al total pedido
+                previas_necesarias = max(0, cantidad - reales)
+                if previas_necesarias > 0:
                     hoy = date.today()
                     with conn.cursor() as cur:
                         cur.executemany(
@@ -413,9 +424,9 @@ class PgRepo:
                             """,
                             [
                                 (cedula, i,
-                                 hoy - timedelta(days=365*(cantidad-i)),
-                                 hoy - timedelta(days=365*(cantidad-i)-180))
-                                for i in range(cantidad)
+                                 hoy - timedelta(days=365*(previas_necesarias-i)),
+                                 hoy - timedelta(days=365*(previas_necesarias-i)-180))
+                                for i in range(previas_necesarias)
                             ],
                         )
 
