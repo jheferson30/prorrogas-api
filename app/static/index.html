@@ -1266,18 +1266,10 @@ function renderCClienteBox(){
   b.append(t,document.createElement('br'),document.createTextNode((c.nro_contrato?'Contrato: '+c.nro_contrato:'')+(c.direccion?' · '+c.direccion:'')));
 }
 function renderCZona(){
-  const sel=$('cZona'),prev=sel.value;sel.textContent='';
-  sel.add(new Option('Elige la zona…',''));
-  zonas.forEach((z,i)=>{if(z.zona)sel.add(new Option(z.zona,String(i)))});
-  if(prev&&[...sel.options].some(o=>o.value===prev))sel.value=prev;
-  renderCCenterBox();
+  // zona quitada del formulario de contrato — función vacía por compatibilidad
 }
 function renderCCenterBox(){
-  const b=$('cCenterBox'),z=zonas[+$('cZona').value];
-  if(!z){b.className='center none';b.textContent='Elige una zona para ver el centro médico.';return;}
-  b.className='center';b.textContent='';
-  const t=document.createElement('strong');t.textContent=z.centro||'(sin centro)';
-  b.append(t,document.createElement('br'),document.createTextNode((z.direccion||'')+(z.horario?' · '+z.horario:'')));
+  // zona quitada del formulario de contrato — función vacía por compatibilidad
 }
 function cRecalc(){
   const v=parse($('cVence').value);
@@ -1350,7 +1342,7 @@ function prepararContrato(it){
   $('cCargo').value=it.cargo||'';
   if(it.nro_contrato)$('cNroContrato').value=String(it.nro_contrato);
   const zi=zonas.findIndex(z=>z.zona===it.zona);
-  $('cZona').value=zi>=0?String(zi):'';renderCCenterBox();
+  if(zi>=0){/* zona no visible en formulario contrato */}renderCCenterBox();
   $('cVence').value=it.vence||'';
   // Datos extra del funcionario si están guardados
   if(it.direccion)$('cDireccion').value=it.direccion;
@@ -1415,7 +1407,6 @@ async function init(){
     cRefresh();
   });
   $('cVence').addEventListener('input',cRecalc);
-  $('cZona').addEventListener('change',()=>{renderCCenterBox();cRefresh()});
   $('cCliente').addEventListener('change',renderCClienteBox);
   $('dlCont1ano').addEventListener('click',()=>cDescargar('contrato_1_ano'));
   $('dlContPre').addEventListener('click',()=>cDescargar('preaviso'));
