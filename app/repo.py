@@ -378,7 +378,7 @@ class PgRepo:
             ).fetchone()
 
     def contar_prorrogas(self, cedula: str) -> int:
-        """Cuenta cuántos eventos de tipo 'prorroga' o 'contrato_1_ano' tiene la cédula."""
+        """Cuenta cuántos eventos de tipo 'prorroga' o 'contrato_1_ano' tiene la cédula. Máximo 5."""
         with self.pool.connection() as conn:
             fila = conn.execute(
                 """
@@ -387,7 +387,7 @@ class PgRepo:
                 """,
                 (cedula,),
             ).fetchone()
-            return fila["n"] if fila else 0
+            return min(fila["n"] if fila else 0, 5)
 
     def ajustar_prorrogas_previas(self, cedula: str, cantidad: int) -> None:
         """Ajusta el número de eventos de prórrogas previas cargadas manualmente.
@@ -664,8 +664,8 @@ class MemoryRepo:
 
     def contar_prorrogas(self, cedula):
         self._contratos = getattr(self, "_contratos", [])
-        return sum(1 for c in self._contratos
-                   if c["cedula"] == cedula and c["tipo"] in ("prorroga", "contrato_1_ano", "prorroga_previa"))
+        return min(sum(1 for c in self._contratos
+                   if c["cedula"] == cedula and c["tipo"] in ("prorroga", "contrato_1_ano", "prorroga_previa")), 5)
 
     def ajustar_prorrogas_previas(self, cedula, cantidad):
         from datetime import date, timedelta
