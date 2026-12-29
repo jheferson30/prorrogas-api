@@ -280,10 +280,6 @@ td input{padding:6px 8px}
           <select id="cCliente"><option value="">Elige el cliente…</option></select>
           <div id="cClienteBox" class="center" style="display:none"></div>
         </div>
-        <div class="f"><label for="cZona">Zona del trabajador</label>
-          <select id="cZona"></select>
-          <div id="cCenterBox" class="center"></div>
-        </div>
       </section>
 
       <details class="card" id="clientesCard">
@@ -1246,7 +1242,7 @@ function cRefresh(){
   if(!$('cNombre').value.trim())miss.push('nombre');
   if(!$('cCedula').value.trim())miss.push('cédula');
   if(!$('cVence').value)miss.push('fecha de vencimiento');
-  if(!$('cZona').value)miss.push('zona');
+  if(!$('cCliente').value)miss.push('cliente');
   if(!$('cInicio').value||!$('cNuevoVenc').value)miss.push('fechas calculadas');
   const ok=!miss.length;
   ['dlCont1ano','dlContPre','dlContZip'].forEach(id=>$(id).disabled=!ok);
@@ -1262,7 +1258,7 @@ function cPayload(){
     nombre:$('cNombre').value.trim().toUpperCase(),
     cedula:$('cCedula').value.trim(),
     num_contrato:$('cNroContrato').value.trim(),
-    zona:z?z.zona:'',
+    zona:'',
     meses:12,
     vence_actual:$('cVence').value,
     inicio:$('cInicio').value||null,
@@ -1282,7 +1278,7 @@ function cPayload(){
 function cMsg(t,c){const m=$('cMsg');m.textContent=t;m.className='msg '+(c||'')}
 async function cDescargar(which){
   const p=cPayload();
-  if(!p.nombre||!p.cedula||!p.zona||!p.vence_actual){cMsg('Completa los campos obligatorios.','err');return;}
+  if(!p.nombre||!p.cedula||!p.cliente_id||!p.vence_actual){cMsg('Completa los campos obligatorios.','err');return;}
   cMsg('Preparando…');
   try{
     const ep=which==='zip'?'contrato_1_ano':'contrato_1_ano';  // zip o individual
@@ -1378,8 +1374,8 @@ async function init(){
     const r=$('clienteRows').lastElementChild;if(r)r.querySelector('input').focus();
   });
   $('cLimpiar').addEventListener('click',()=>{
-    ['cNombre','cCedula','cCargo','cDireccion','cCorreo','cSalario','cNacimiento','cNroContrato','cVence','cInicio','cNuevoVenc','cPreaviso','cLugarNacimiento'].forEach(id=>$(id).value='');
-    $('cCliente').value='';$('cZona').value='';renderCClienteBox();renderCCenterBox();cMsg('');cRefresh()
+    ['cNombre','cCedula','cCargo','cDireccion','cCorreo','cNacimiento','cNroContrato','cVence','cInicio','cNuevoVenc','cPreaviso','cLugarNacimiento'].forEach(id=>$(id).value='');
+    $('cCliente').value='';renderCClienteBox();cMsg('');cRefresh()
   });
   $('stPendiente').addEventListener('click',()=>setSubTab('pendiente'));
   $('stPreaviso').addEventListener('click',()=>setSubTab('preaviso'));

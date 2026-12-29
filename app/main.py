@@ -193,8 +193,8 @@ async def documentos(request: Request):
     d = await _leer(request, DocumentoIn)
     repo = _repo(request)
 
-    zona = await run_in_threadpool(repo.obtener_zona, d.zona)
-    if zona is None:
+    zona = await run_in_threadpool(repo.obtener_zona, d.zona) if d.zona else {"zona":"","centro":"","direccion":"","horario":""}
+    if d.zona and zona is None:
         raise HTTPException(422, f"La zona '{d.zona}' no existe. Agrégala en Zonas y centros médicos.")
 
     # Buscar cliente si viene cliente_id
