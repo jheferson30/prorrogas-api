@@ -1115,7 +1115,7 @@ function abrirModalEditar(f){
       vence:    document.getElementById('ef_vence').value||null,
       nro_contrato: document.getElementById('ef_nro').value?+document.getElementById('ef_nro').value:null,
       activo:   document.getElementById('ef_activo').checked,
-      prorrogas_previas: +document.getElementById('ef_prorrogas').value,
+      prorrogas_previas: parseInt(document.getElementById('ef_prorrogas').value),
       direccion:        document.getElementById('ef_direccion').value.trim(),
       correo:           document.getElementById('ef_correo').value.trim(),
       salario:          document.getElementById('ef_salario').value.trim(),
@@ -1129,6 +1129,11 @@ function abrirModalEditar(f){
         body:JSON.stringify(patch)
       });
       if(!r.ok){const j=await r.json();throw new Error(j.detail||'Error al guardar')}
+      const actualizado=await r.json();
+      // Actualizar cache de prórrogas para que el contador cambie sin recargar
+      const cedNum=f.cedula.replace(/\D/g,'');
+      dbProrrogasCache[cedNum]=actualizado.total_prorrogas??patch.prorrogas_previas;
+      dbProrrogasCache[f.cedula]=dbProrrogasCache[cedNum];
       mMsg.textContent='✅ Guardado correctamente.';mMsg.className='msg ok';
       await refreshDB();
       setTimeout(()=>overlay.remove(),800);
