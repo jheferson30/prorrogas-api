@@ -1051,7 +1051,7 @@ function abrirModalEditar(f){
     {id:'ef_fnac',      label:'Fecha de nacimiento',  tipo:'date',   valor:f.fecha_nacimiento||''},
     {id:'ef_lnac',      label:'Ciudad de nacimiento', tipo:'text',   valor:f.lugar_nacimiento||'', upper:true},
     {id:'ef_prorrogas', label:'Prórrogas previas', tipo:'select', valor:String(dbProrrogasCache[f.cedula]??0),
-     opciones:['0','1','2','3','4','5 (contrato 1 año)','6+']},
+     opciones:['0','1','2','3','4','5 (contrato 1 año)']},
   ];
 
   const grid=document.createElement('div');
