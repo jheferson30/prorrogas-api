@@ -212,10 +212,12 @@ async def documentos(request: Request):
             num_contrato = str(seguimiento_previo["nro_contrato"])
 
     # --- Bloque D: regla art. 46 CST ---
-    # Contrato inicial + 3 prórrogas normales (máximo).
-    # Desde la 4ª prórroga en adelante: contrato a 1 año.
+    # Eventos 0-4: prórrogas normales. Evento 5: contrato a 1 año. Máximo 5 eventos.
     total_prorrogas = await run_in_threadpool(repo.contar_prorrogas, re.sub(r"\D", "", d.cedula))
-    es_contrato_1_ano = total_prorrogas >= 3
+    es_contrato_1_ano = total_prorrogas >= 5
+
+    if total_prorrogas > 5:
+        raise HTTPException(422, "Este trabajador ya tiene el contrato a 1 año registrado. No se pueden generar más prórrogas.")
 
     if es_contrato_1_ano:
         # Solo forzar contrato_1_ano si no se pidió explícitamente el preaviso
@@ -317,8 +319,8 @@ async def numero_prorrogas(request: Request):
     return _Json({
         "cedula": cedula,
         "total_prorrogas": total,
-        "siguiente_es_contrato_1_ano": total >= 3,
-        "mensaje": "Prórroga 4: se genera contrato a 1 año (duración fija 12 meses)" if total >= 3 else None,
+        "siguiente_es_contrato_1_ano": total >= 5,
+        "mensaje": "Prórroga 5: se genera contrato a 1 año (duración fija 12 meses)" if total >= 5 else None,
     })
 
 

@@ -158,7 +158,7 @@ td input{padding:6px 8px}
             <input id="vencActual" type="date"></div>
           <div class="f"><label for="meses">Prórroga por</label>
             <select id="meses"></select>
-            <div id="aviso1ano" class="msg warn" hidden>⚠️ Esta es la 4ª prórroga o más: se genera <b>contrato a 1 año</b>. Duración fija en 12 meses.</div>
+            <div id="aviso1ano" class="msg warn" hidden>⚠️ Esta es la 5ª prórroga: se genera <b>contrato a 1 año</b>. Duración fija en 12 meses.</div>
           </div>
         </div>
         <div class="row">
@@ -749,7 +749,7 @@ function renderAlertItem(it){
   const btns=el('div','btns');
   const _cedNum=it.cedula.replace(/\D/g,'');
   const _np=dbProrrogasCache[_cedNum]??dbProrrogasCache[it.cedula]??0;
-  const _es1=typeof _np==='number'&&_np>=3;
+  const _es1=typeof _np==='number'&&_np>=5;
   const prep=el('button','btn sm',_es1?'Preparar contrato':'Preparar pr\u00f3rroga');prep.type='button';
   prep.addEventListener('click',()=>prepararDesde(it,_es1));
   const del=el('button','btn sm ghost','Quitar');del.type='button';
@@ -911,7 +911,7 @@ function renderDB(){
 
 function filaDB(f){
   const nProrrogas=dbProrrogasCache[f.cedula]??'…';
-  const es1ano=typeof nProrrogas==='number'&&nProrrogas>=3;
+  const es1ano=typeof nProrrogas==='number'&&nProrrogas>=5;
   const tr=document.createElement('tr');tr.dataset.cedula=f.cedula;
 
   // Columnas editables: [campo, valor, tipo]
@@ -1070,7 +1070,7 @@ function abrirModalEditar(f){
       });
       // Aviso cuando se elige ≥5
       const aviso=el('span','hint');aviso.style.cssText='font-size:11.5px;color:var(--warn)';
-      aviso.textContent=+c.valor>=5?'Próxima será contrato a 1 año':'';
+      aviso.textContent=+inp.value>=5?'Próxima será contrato a 1 año':'';
       inp.addEventListener('change',()=>{
         aviso.textContent=+inp.value>=5?'Próxima será contrato a 1 año':'';
       });
