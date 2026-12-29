@@ -478,16 +478,18 @@ class PgRepo:
             with conn.cursor() as cur:
                 cur.executemany(
                     """
-                    INSERT INTO funcionarios (cedula, nombre, cargo, zona, fecha_ingreso)
-                    VALUES (%s, %s, %s, %s, %s)
+                    INSERT INTO funcionarios (cedula, nombre, cargo, zona, fecha_ingreso, duracion_contrato)
+                    VALUES (%s, %s, %s, %s, %s, %s)
                     ON CONFLICT (cedula) DO UPDATE SET
-                        nombre        = EXCLUDED.nombre,
-                        cargo         = EXCLUDED.cargo,
-                        zona          = EXCLUDED.zona,
-                        fecha_ingreso = EXCLUDED.fecha_ingreso,
-                        actualizado   = now()
+                        nombre            = EXCLUDED.nombre,
+                        cargo             = EXCLUDED.cargo,
+                        zona              = EXCLUDED.zona,
+                        fecha_ingreso     = EXCLUDED.fecha_ingreso,
+                        duracion_contrato = COALESCE(EXCLUDED.duracion_contrato, funcionarios.duracion_contrato),
+                        actualizado       = now()
                     """,
-                    [(f.cedula, f.nombre, f.cargo, f.zona, f.ingreso) for f in filas],
+                    [(f.cedula, f.nombre, f.cargo, f.zona, f.ingreso,
+                      getattr(f, "duracion_contrato", None)) for f in filas],
                 )
 
     # --- clientes (Bloque F) ---

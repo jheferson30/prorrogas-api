@@ -22,7 +22,7 @@ from datetime import date, datetime, timedelta
 
 from .schemas import SeguimientoIn
 
-ORDEN = ["cedula", "nombre", "zona", "vence", "preaviso", "cargo", "nro_contrato", "ingreso"]
+ORDEN = ["cedula", "nombre", "zona", "vence", "preaviso", "cargo", "nro_contrato", "ingreso", "duracion_contrato"]
 
 ALIAS = {
     "cedula": {"cedula", "c c", "cc", "documento", "identificacion", "identidad", "no cedula", "num documento"},
@@ -36,6 +36,8 @@ ALIAS = {
                      "n de contrato", "nro de contrato", "no de contrato"},
     "ingreso":  {"ingreso", "ingreso contrato original", "fecha ingreso", "fecha contrato",
                  "inicio contrato", "fecha inicio"},
+    "duracion_contrato": {"duracion contrato", "duracion inicial", "meses contrato inicial",
+                          "duracion del contrato", "meses iniciales", "meses"},
 }
 
 SI = {"si", "s", "x", "y", "1", "true", "verdadero", "entregado", "ok", "v"}
@@ -163,6 +165,9 @@ def _convertir(filas: list[list]) -> tuple[list[SeguimientoIn], list[dict]]:
             # nro_contrato: puede venir como número o texto
             nro_raw = _texto(_get(fila, mapa, "nro_contrato"))
             nro_contrato = int(re.sub(r"\D", "", nro_raw)) if re.sub(r"\D", "", nro_raw) else None
+            dur_raw = _texto(_get(fila, mapa, "duracion_contrato"))
+            dur_num = re.sub(r"\D", "", dur_raw)
+            duracion = int(dur_num) if dur_num and int(dur_num) in (2, 4, 6) else None
             fila_ok = SeguimientoIn.model_validate({
                 "cedula":             _texto(_get(fila, mapa, "cedula")),
                 "nombre":             _texto(_get(fila, mapa, "nombre")),
@@ -172,6 +177,7 @@ def _convertir(filas: list[list]) -> tuple[list[SeguimientoIn], list[dict]]:
                 "cargo":              _texto(_get(fila, mapa, "cargo")),
                 "nro_contrato":       nro_contrato,
                 "ingreso":            _fecha(_get(fila, mapa, "ingreso")),
+                "duracion_contrato":  duracion,
             })
             validas.append(fila_ok)
         except Exception as e:

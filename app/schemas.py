@@ -56,6 +56,7 @@ class SeguimientoIn(BaseModel):
     cargo: str = ""
     nro_contrato: int | None = None
     ingreso: date | None = None
+    duracion_contrato: int | None = None
 
     @field_validator("nombre")
     @classmethod
