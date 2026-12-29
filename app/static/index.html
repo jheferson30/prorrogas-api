@@ -1051,7 +1051,7 @@ function abrirModalEditar(f){
     {id:'ef_fnac',      label:'Fecha de nacimiento',  tipo:'date',   valor:f.fecha_nacimiento||''},
     {id:'ef_lnac',      label:'Ciudad de nacimiento', tipo:'text',   valor:f.lugar_nacimiento||'', upper:true},
     {id:'ef_duracion',  label:'Duración contrato inicial', tipo:'select', valor:String(f.duracion_contrato||''),
-     opciones:['Sin definir','2 meses','4 meses','6 meses']},
+     opciones:['Sin definir|','2 meses|2','4 meses|4','6 meses|6']},
     {id:'ef_prorrogas', label:'Prórrogas previas', tipo:'select', valor:String(dbProrrogasCache[f.cedula]??0),
      opciones:['0','1','2','3','4','5 (contrato 1 año)']},
   ];
@@ -1066,16 +1066,21 @@ function abrirModalEditar(f){
       inp=document.createElement('select');inp.id=c.id;
       inp.style.cssText='padding:7px 10px;border-radius:7px;border:1px solid var(--line);background:var(--bg);color:var(--fg);font:inherit';
       c.opciones.forEach(o=>{
-        const opt=document.createElement('option');opt.value=o.split(' ')[0];opt.textContent=o;
-        if(o.startsWith(c.valor))opt.selected=true;
+        const parts=o.split('|');
+        const opt=document.createElement('option');
+        opt.value=parts.length>1?parts[1]:parts[0].split(' ')[0];
+        opt.textContent=parts[0];
+        if(c.valor===opt.value||(parts.length===1&&parts[0].startsWith(c.valor)))opt.selected=true;
         inp.append(opt);
       });
-      // Aviso cuando se elige ≥5
+      // Aviso "Próxima será contrato a 1 año" solo para el selector de prórrogas
       const aviso=el('span','hint');aviso.style.cssText='font-size:11.5px;color:var(--warn)';
-      aviso.textContent=+inp.value>=5?'Próxima será contrato a 1 año':'';
-      inp.addEventListener('change',()=>{
+      if(c.id==='ef_prorrogas'){
         aviso.textContent=+inp.value>=5?'Próxima será contrato a 1 año':'';
-      });
+        inp.addEventListener('change',()=>{
+          aviso.textContent=+inp.value>=5?'Próxima será contrato a 1 año':'';
+        });
+      }
       wrap.append(lbl,inp,aviso);
     } else {
       inp=document.createElement('input');inp.type=c.tipo;inp.id=c.id;inp.value=c.valor;
