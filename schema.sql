@@ -105,6 +105,7 @@ ALTER TABLE funcionarios ADD COLUMN IF NOT EXISTS correo          TEXT NOT NULL 
 ALTER TABLE funcionarios ADD COLUMN IF NOT EXISTS salario         TEXT NOT NULL DEFAULT '';
 ALTER TABLE funcionarios ADD COLUMN IF NOT EXISTS fecha_nacimiento DATE;
 ALTER TABLE funcionarios ADD COLUMN IF NOT EXISTS lugar_nacimiento TEXT NOT NULL DEFAULT '';
+ALTER TABLE funcionarios ADD COLUMN IF NOT EXISTS duracion_contrato INTEGER;
 CREATE INDEX IF NOT EXISTS funcionarios_zona_idx    ON funcionarios (zona);
 CREATE INDEX IF NOT EXISTS funcionarios_activo_idx  ON funcionarios (activo);
 

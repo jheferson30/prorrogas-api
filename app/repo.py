@@ -294,14 +294,15 @@ class PgRepo:
                             tipo_contrato: str = "F", activo: bool = True,
                             direccion: str = "", correo: str = "",
                             salario: str = "", fecha_nacimiento=None,
-                            lugar_nacimiento: str = "") -> None:
+                            lugar_nacimiento: str = "",
+                            duracion_contrato: int | None = None) -> None:
         with self.pool.connection() as conn:
             conn.execute(
                 """
                 INSERT INTO funcionarios
                     (cedula, nombre, cargo, zona, fecha_ingreso, tipo_contrato, activo,
-                     direccion, correo, salario, fecha_nacimiento, lugar_nacimiento)
-                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                     direccion, correo, salario, fecha_nacimiento, lugar_nacimiento, duracion_contrato)
+                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
                 ON CONFLICT (cedula) DO UPDATE SET
                     nombre           = EXCLUDED.nombre,
                     cargo            = EXCLUDED.cargo,
@@ -314,11 +315,12 @@ class PgRepo:
                     salario          = EXCLUDED.salario,
                     fecha_nacimiento = EXCLUDED.fecha_nacimiento,
                     lugar_nacimiento = EXCLUDED.lugar_nacimiento,
+                    duracion_contrato = COALESCE(EXCLUDED.duracion_contrato, funcionarios.duracion_contrato),
                     actualizado      = now()
                 RETURNING *
                 """,
                 (cedula, nombre, cargo, zona, fecha_ingreso, tipo_contrato, activo,
-                 direccion, correo, salario, fecha_nacimiento, lugar_nacimiento),
+                 direccion, correo, salario, fecha_nacimiento, lugar_nacimiento, duracion_contrato),
             ).fetchone()
 
     def obtener_funcionario(self, cedula: str) -> dict | None:
@@ -387,7 +389,28 @@ class PgRepo:
                 """,
                 (cedula,),
             ).fetchone()
-            return min(fila["n"] if fila else 0, 5)
+            n = fila["n"] if fila else 0
+            if n == 0:
+                # Sin eventos registrados: calcular desde fecha_ingreso + duracion_contrato + vence
+                func = conn.execute(
+                    "SELECT fecha_ingreso, duracion_contrato FROM funcionarios WHERE cedula = %s",
+                    (cedula,),
+                ).fetchone()
+                seg = conn.execute(
+                    "SELECT vence FROM seguimiento WHERE cedula = %s",
+                    (cedula,),
+                ).fetchone()
+                if func and func["fecha_ingreso"] and func["duracion_contrato"] and seg and seg["vence"]:
+                    from datetime import date as _date
+                    ingreso = func["fecha_ingreso"]
+                    duracion = func["duracion_contrato"]
+                    vence = seg["vence"]
+                    if hasattr(ingreso, "date"): ingreso = ingreso.date()
+                    if hasattr(vence, "date"): vence = vence.date()
+                    meses_total = (vence.year - ingreso.year) * 12 + (vence.month - ingreso.month)
+                    periodos = round(meses_total / duracion)
+                    n = max(0, periodos)  # 0=inicial, 1=primera prórroga, etc.
+            return min(n, 5)
 
     def ajustar_prorrogas_previas(self, cedula: str, cantidad: int) -> None:
         """Ajusta el número total de prórrogas a 'cantidad'.

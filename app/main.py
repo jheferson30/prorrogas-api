@@ -369,11 +369,16 @@ async def funcionario_actualizar(request: Request):
     nuevo_salario       = str(datos.get("salario",          func.get("salario","")          or "")).strip()
     nueva_fnac          = datos.get("fecha_nacimiento")     or func.get("fecha_nacimiento")
     nuevo_lugar_nac     = str(datos.get("lugar_nacimiento", func.get("lugar_nacimiento","") or "")).strip().upper()
+    nueva_duracion      = datos.get("duracion_contrato")    or func.get("duracion_contrato")
+    if nueva_duracion is not None:
+        try: nueva_duracion = int(nueva_duracion)
+        except: nueva_duracion = func.get("duracion_contrato")
     await run_in_threadpool(
         repo.guardar_funcionario,
         cedula, nuevo_nombre, nuevo_cargo, nueva_zona, nuevo_ingreso,
         "F", func.get("activo", True),
-        nueva_direccion, nuevo_correo, nuevo_salario, nueva_fnac, nuevo_lugar_nac
+        nueva_direccion, nuevo_correo, nuevo_salario, nueva_fnac, nuevo_lugar_nac,
+        nueva_duracion
     )
 
     # Actualizar seguimiento si viene vence o nro_contrato
