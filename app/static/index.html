@@ -119,6 +119,12 @@ td input{padding:6px 8px}
 #dbTabla{min-width:900px}
 #dbTabla td{padding:5px 6px;font-size:13px;vertical-align:middle}
 #dbTabla tr:hover td{background:var(--accent-soft)}
+.pager{display:flex;align-items:center;gap:4px;flex-wrap:wrap;margin-top:14px}
+.pager button{border:1px solid var(--line);background:var(--surface);border-radius:6px;padding:5px 10px;cursor:pointer;font:inherit;font-size:13px;min-width:34px;color:var(--fg)}
+.pager button:hover:not(:disabled){border-color:var(--accent);color:var(--accent)}
+.pager button.active{background:var(--accent);color:var(--accent-fg);border-color:var(--accent);font-weight:600}
+.pager button:disabled{opacity:.4;cursor:not-allowed}
+.pager .gap{padding:0 4px;color:var(--muted)}
 .db-chip{display:inline-block;font-size:11.5px;padding:1px 7px;border-radius:99px;font-weight:500}
 .db-chip.activo{background:var(--accent-soft);color:var(--accent)}
 .db-chip.inactivo{background:var(--bg);color:var(--muted);border:1px solid var(--line)}
@@ -435,6 +441,7 @@ td input{padding:6px 8px}
       <tbody id="dbBody"></tbody>
     </table>
   </div>
+  <div id="dbPager" class="pager"></div>
   <p class="note" id="dbNota" style="margin-top:12px"></p>
 </section>
 
@@ -899,18 +906,58 @@ async function refreshDB(){
   }catch(e){$('dbNota').textContent='Error cargando datos: '+e.message}
 }
 
+let dbPagina=1;
+const DB_POR_PAG=25;
+
 function renderDB(){
   const busq=$('dbBuscar').value.toLowerCase().trim();
   const zona=$('dbFiltroZona').value;
+  const activo=$('dbFiltroActivo').value;
   const filtrados=dbDatos.filter(f=>{
     if(zona&&f.zona!==zona)return false;
+    if(activo==='1'&&!f.activo)return false;
     if(!busq)return true;
     return f.nombre.toLowerCase().includes(busq)||(f.cedula||'').includes(busq);
   });
+
+  const total=filtrados.length;
+  const totalPags=Math.max(1,Math.ceil(total/DB_POR_PAG));
+  if(dbPagina>totalPags)dbPagina=1;
+
+  const desde=(dbPagina-1)*DB_POR_PAG;
+  const pagina=filtrados.slice(desde,desde+DB_POR_PAG);
+
   const tbody=$('dbBody');tbody.textContent='';
-  filtrados.forEach(f=>tbody.append(filaDB(f)));
-  $('dbConteo').textContent=`${filtrados.length} de ${dbDatos.length} funcionarios`;
-  $('dbNota').textContent=filtrados.length===0?'Sin resultados para esa búsqueda.':'';
+  pagina.forEach(f=>tbody.append(filaDB(f)));
+  $('dbConteo').textContent=`${total} de ${dbDatos.length} funcionarios`;
+  $('dbNota').textContent=total===0?'Sin resultados para esa búsqueda.':'';
+
+  // Paginador
+  const pager=$('dbPager');pager.textContent='';
+  if(totalPags<=1){return;}
+
+  const btn=(label,pag,activo,disabled=false)=>{
+    const b=document.createElement('button');
+    b.textContent=label;
+    if(activo)b.classList.add('active');
+    if(disabled)b.disabled=true;
+    b.addEventListener('click',()=>{dbPagina=pag;renderDB();$('viewDB').scrollIntoView({behavior:'smooth',block:'start'});});
+    return b;
+  };
+  const gap=()=>{const s=document.createElement('span');s.className='gap';s.textContent='…';return s;};
+
+  pager.append(btn('‹',dbPagina-1,false,dbPagina===1));
+  // Mostrar: primera, puntos, ventana de ±2, puntos, última
+  const pags=new Set([1,totalPags,dbPagina,dbPagina-1,dbPagina-2,dbPagina+1,dbPagina+2]
+    .filter(p=>p>=1&&p<=totalPags));
+  const sorted=[...pags].sort((a,b)=>a-b);
+  let prev=0;
+  sorted.forEach(p=>{
+    if(prev&&p-prev>1)pager.append(gap());
+    pager.append(btn(String(p),p,p===dbPagina));
+    prev=p;
+  });
+  pager.append(btn('›',dbPagina+1,false,dbPagina===totalPags));
 }
 
 function filaDB(f){
@@ -1451,9 +1498,9 @@ async function init(){
   $('stPreaviso').addEventListener('click',()=>setSubTab('preaviso'));
   $('stFirmada').addEventListener('click',()=>setSubTab('firmada'));
   $('stVencidos').addEventListener('click',()=>setSubTab('vencidos'));
-  $('dbBuscar').addEventListener('input',renderDB);
-  $('dbFiltroZona').addEventListener('change',renderDB);
-  $('dbFiltroActivo').addEventListener('change',refreshDB);
+  $('dbBuscar').addEventListener('input',()=>{dbPagina=1;renderDB();});
+  $('dbFiltroZona').addEventListener('change',()=>{dbPagina=1;renderDB();});
+  $('dbFiltroActivo').addEventListener('change',()=>{dbPagina=1;refreshDB();});
   $('dbSubirBase').addEventListener('click',()=>$('dbImpFile').click());
   $('dbImpFile').addEventListener('change',()=>{
     const f=$('dbImpFile').files[0];if(!f)return;
