@@ -300,11 +300,11 @@ def leer_archivo(data: bytes, nombre: str = "") -> tuple[list[SeguimientoIn], li
 
 
 def _normalizar_zona(zona: str) -> str:
-    """Normaliza zona: mayúsculas sin tildes."""
+    """Normaliza zona: quita tildes y devuelve en formato título (ej: 'Ibague', 'Girardot')."""
     import unicodedata
     s = unicodedata.normalize("NFKD", (zona or "").strip())
     s = "".join(c for c in s if not unicodedata.combining(c))
-    return s.upper()
+    return s.title()
 
 
 def normalizar_zona_busqueda(zona: str) -> str:

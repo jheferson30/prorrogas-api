@@ -38,11 +38,11 @@ class PgRepo:
     # --- zonas ---
     @staticmethod
     def _normalizar_zona(nombre: str) -> str:
-        """Convierte a mayúsculas y quita tildes para evitar duplicados."""
+        """Quita tildes y devuelve en formato título para evitar duplicados (ej: 'Ibague')."""
         import unicodedata
         s = unicodedata.normalize("NFKD", (nombre or "").strip())
         s = "".join(c for c in s if not unicodedata.combining(c))
-        return s.upper()
+        return s.title()
 
     @staticmethod
     def _insertar_zonas(conn, zonas: list[dict]) -> None:
@@ -610,7 +610,7 @@ class MemoryRepo:
         import unicodedata
         def _norm(s):
             s = unicodedata.normalize("NFKD", (s or "").strip())
-            return "".join(c for c in s if not unicodedata.combining(c)).upper()
+            return "".join(c for c in s if not unicodedata.combining(c)).title()
         with self._lock:
             self._seg[cedula] = dict(cedula=cedula, nombre=nombre, zona=_norm(zona), vence=vence,
                                      preaviso_entregado=preaviso_entregado,
@@ -669,12 +669,23 @@ class MemoryRepo:
 
     # --- funcionarios (Bloque C) ---
     def guardar_funcionario(self, cedula, nombre, cargo="", zona="",
-                            fecha_ingreso=None, tipo_contrato="F", activo=True):
+                            fecha_ingreso=None, tipo_contrato="F", activo=True,
+                            direccion="", correo="", salario="",
+                            fecha_nacimiento=None, lugar_nacimiento="",
+                            duracion_contrato=None):
         with self._lock:
             self._funcionarios = getattr(self, "_funcionarios", {})
-            self._funcionarios[cedula] = dict(cedula=cedula, nombre=nombre, cargo=cargo,
-                                               zona=zona, fecha_ingreso=fecha_ingreso,
-                                               tipo_contrato=tipo_contrato, activo=activo)
+            prev = self._funcionarios.get(cedula, {})
+            self._funcionarios[cedula] = dict(
+                cedula=cedula, nombre=nombre, cargo=cargo,
+                zona=zona, fecha_ingreso=fecha_ingreso,
+                tipo_contrato=tipo_contrato, activo=activo,
+                direccion=direccion, correo=correo, salario=salario,
+                fecha_nacimiento=fecha_nacimiento,
+                lugar_nacimiento=lugar_nacimiento,
+                duracion_contrato=duracion_contrato if duracion_contrato is not None
+                                  else prev.get("duracion_contrato"),
+            )
 
     def obtener_funcionario(self, cedula):
         self._funcionarios = getattr(self, "_funcionarios", {})
