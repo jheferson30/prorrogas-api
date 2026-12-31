@@ -161,3 +161,14 @@ SELECT
 FROM prorrogas p
 LEFT JOIN seguimiento s ON s.cedula = p.cedula
 ON CONFLICT (cedula, fecha_fin) DO NOTHING;
+
+-- Normalizar zonas existentes a mayúsculas sin tildes (idempotente)
+UPDATE zonas SET zona = upper(translate(zona,
+    'áéíóúàèìòùäëïöüâêîôûãõñÁÉÍÓÚÀÈÌÒÙÄËÏÖÜÂÊÎÔÛÃÕÑ',
+    'AEIOUAEIOUAEIOUAEIOUAONAEIOAEIOUAEIOUAEIOUAON'));
+UPDATE seguimiento SET zona = upper(translate(zona,
+    'áéíóúàèìòùäëïöüâêîôûãõñÁÉÍÓÚÀÈÌÒÙÄËÏÖÜÂÊÎÔÛÃÕÑ',
+    'AEIOUAEIOUAEIOUAEIOUAONAEIOAEIOUAEIOUAEIOUAON'));
+UPDATE funcionarios SET zona = upper(translate(zona,
+    'áéíóúàèìòùäëïöüâêîôûãõñÁÉÍÓÚÀÈÌÒÙÄËÏÖÜÂÊÎÔÛÃÕÑ',
+    'AEIOUAEIOUAEIOUAEIOUAONAEIOAEIOUAEIOUAEIOUAON'));
