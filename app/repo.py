@@ -37,11 +37,20 @@ class PgRepo:
 
     # --- zonas ---
     @staticmethod
+    def _normalizar_zona(nombre: str) -> str:
+        """Convierte a mayúsculas y quita tildes para evitar duplicados."""
+        import unicodedata
+        s = unicodedata.normalize("NFKD", (nombre or "").strip())
+        s = "".join(c for c in s if not unicodedata.combining(c))
+        return s.upper()
+
+    @staticmethod
     def _insertar_zonas(conn, zonas: list[dict]) -> None:
         with conn.cursor() as cur:
             cur.executemany(
                 "INSERT INTO zonas (zona, centro, direccion, horario, orden) VALUES (%s, %s, %s, %s, %s)",
-                [(z["zona"], z["centro"], z["direccion"], z["horario"], i) for i, z in enumerate(zonas)],
+                [(PostgresRepo._normalizar_zona(z["zona"]), z["centro"], z["direccion"], z["horario"], i)
+                 for i, z in enumerate(zonas)],
             )
 
     def listar_zonas(self) -> list[dict]:

@@ -504,7 +504,10 @@ function renderZonaTable(){
     ['zona','centro','direccion','horario'].forEach(k=>{
       const td=document.createElement('td'),inp=document.createElement('input');
       inp.value=z[k]||'';inp.setAttribute('aria-label',k+' fila '+(i+1));
-      inp.addEventListener('input',()=>{zonas[i][k]=inp.value;saveZonas();renderZonaSelect()});
+      inp.addEventListener('input',()=>{
+        if(k==='zona') inp.value=inp.value.toUpperCase();
+        zonas[i][k]=inp.value;saveZonas();renderZonaSelect()
+      });
       td.append(inp);tr.append(td);
     });
     const td=document.createElement('td'),del=document.createElement('button');

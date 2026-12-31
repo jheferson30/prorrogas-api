@@ -300,37 +300,11 @@ def leer_archivo(data: bytes, nombre: str = "") -> tuple[list[SeguimientoIn], li
 
 
 def _normalizar_zona(zona: str) -> str:
-    """Normaliza el nombre de zona: quita prefijo 'VISE - ', capitaliza título,
-    quita tildes para comparación uniforme.
-    'VISE - GIRARDOT' -> 'Girardot'
-    'IBAGUÉ' -> 'Ibague'
-    'San Sebastián de Mariquita' -> 'Mariquita'
-    """
-    if not zona:
-        return ""
-    if " - " in zona:
-        zona = zona.split(" - ", 1)[1].strip()
-    zona = zona.strip().title()
-    # Tabla de correcciones (título con tilde → sin tilde, o abreviatura)
-    correcciones = {
-        "Ibagué": "Ibague",
-        "Bogotá": "Bogota",
-        "Bogotá D.C.": "Bogota",
-        "San Sebastián De Mariquita": "Mariquita",
-        "San Sebastian De Mariquita": "Mariquita",
-        "Fusagasugá": "Fusagasuga",
-        "Saldaña": "Saldana",
-        "Espinal": "Espinal",
-        "Coello": "Coello",
-        "Melgar": "Melgar",
-        "Pitalito": "Pitalito",
-        "Florencia": "Florencia",
-        "Neiva": "Neiva",
-        "Girardot": "Girardot",
-        "La Dorada": "La Dorada",
-        "La Mesa": "La Mesa",
-    }
-    return correcciones.get(zona, zona)
+    """Normaliza zona: mayúsculas sin tildes."""
+    import unicodedata
+    s = unicodedata.normalize("NFKD", (zona or "").strip())
+    s = "".join(c for c in s if not unicodedata.combining(c))
+    return s.upper()
 
 
 def normalizar_zona_busqueda(zona: str) -> str:
