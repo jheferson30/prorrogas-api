@@ -369,12 +369,38 @@ td input{padding:6px 8px}
       <div class="actions" style="margin-top:0"><button class="btn primary" id="aAdd" type="button">Agregar al seguimiento</button></div>
       <div class="msg" id="aMsg"></div>
     </details>
+    <details class="card" id="importCard">
+      <summary>Cargar base de contratos desde Excel o CSV</summary>
+      <p class="hint" style="margin:8px 0 6px">La app acepta <b>dos formatos</b>:</p>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:12px">
+        <div style="background:var(--accent-soft);border-radius:8px;padding:10px 12px;font-size:13px">
+          <b>📋 Reporte de KactuS (automático)</b><br>
+          <span class="hint">Exporta desde KactuS → KNmContr tal como viene. La app detecta el formato sola y solo toma los contratos <b>fijos (F) con fecha de vencimiento</b>. Los indefinidos (I) y de labor (L) se omiten sin error.</span>
+        </div>
+        <div style="background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:10px 12px;font-size:13px">
+          <b>📄 CSV / Excel propio</b><br>
+          <span class="hint">Columnas en este orden:<br><b>1) Cédula &nbsp;2) Nombre &nbsp;3) Zona &nbsp;4) Vence &nbsp;5) Preaviso (opcional)</b><br>Con fila de encabezados el orden da igual.</span>
+        </div>
+      </div>
+      <p class="hint" style="margin:0 0 12px">Fecha acepta AAAA-MM-DD o DD/MM/AAAA. Si la cédula ya estaba se actualiza. Las filas con errores se reportan sin detener el resto.</p>
+      <div class="f"><label for="impFile">Archivo .xlsx o .csv</label>
+        <input id="impFile" type="file" accept=".csv,.txt,.xlsx,.xlsm"></div>
+      <div class="paste"><textarea id="impPaste" placeholder="1000000001&#9;JUAN PEREZ&#9;Girardot&#9;2027-04-28&#9;NO"></textarea>
+        <p class="hint" style="margin:6px 0 0">O copia las filas desde Excel y pégalas aquí con las mismas columnas.</p></div>
+      <div class="actions">
+        <button class="btn primary" id="impSend" type="button">Importar archivo</button>
+        <button class="btn" id="impPasteSend" type="button">Importar texto pegado</button>
+        <button class="btn ghost" id="impExport" type="button">Exportar seguimiento (CSV)</button>
+      </div>
+      <div class="msg" id="impMsg" role="status"></div>
+    </details>
     <p class="note" id="storeNote"></p>
   </section>
 </div>
 
 <!-- ═══ BASE DE DATOS ═══════════════════════════════════════════════════ -->
 <section id="viewDB" hidden>
+  <input id="dbImpFile" type="file" accept=".csv,.txt,.xlsx,.xlsm" hidden>
   <div class="bar" style="margin-bottom:16px">
     <div class="f" style="flex-direction:row;align-items:center;gap:8px;margin:0;flex:1">
       <input id="dbBuscar" placeholder="Buscar por nombre o cédula…" autocomplete="off"
@@ -386,13 +412,11 @@ td input{padding:6px 8px}
         <option value="1">Solo activos</option>
         <option value="0">Todos</option>
       </select>
-      <button class="btn sm" id="dbImportBtn" type="button">⬆ Cargar base de datos</button>
-      <input id="impFile" type="file" accept=".csv,.txt,.xlsx,.xlsm" style="display:none">
-      <button class="btn sm ghost" id="impExport" type="button">Exportar CSV</button>
+      <button class="btn sm" id="dbSubirBase" type="button" title="Cargar base de contratos desde Excel o CSV">↑ Subir base</button>
     </div>
     <span id="dbConteo" class="hint"></span>
   </div>
-  <div class="msg" id="impMsg" role="status" style="margin-bottom:8px"></div>
+  <div class="msg" id="dbImpMsg" role="status" style="margin-bottom:8px"></div>
 
   <div class="tw">
     <table id="dbTabla">
@@ -412,7 +436,6 @@ td input{padding:6px 8px}
     </table>
   </div>
   <p class="note" id="dbNota" style="margin-top:12px"></p>
-  <p class="note" id="storeNote"></p>
 </section>
 
 <script>
@@ -1431,13 +1454,36 @@ async function init(){
   $('dbBuscar').addEventListener('input',renderDB);
   $('dbFiltroZona').addEventListener('change',renderDB);
   $('dbFiltroActivo').addEventListener('change',refreshDB);
+  $('dbSubirBase').addEventListener('click',()=>$('dbImpFile').click());
+  $('dbImpFile').addEventListener('change',()=>{
+    const f=$('dbImpFile').files[0];if(!f)return;
+    const msg=$('dbImpMsg');
+    msg.className='msg';msg.textContent='Subiendo…';
+    (async()=>{
+      try{
+        const r=await fetch('/api/seguimiento/importar?archivo='+encodeURIComponent(f.name),
+          {method:'POST',headers:{'Content-Type':'application/octet-stream'},body:f});
+        if(!r.ok){let m='Error '+r.status;try{const j=await r.json();m=typeof j.detail==='string'?j.detail:JSON.stringify(j.detail)}catch(e){}throw new Error(m)}
+        const j=await r.json();
+        let t=`Importadas ${j.importadas} filas.`;
+        if(j.errores&&j.errores.length)t+=` ${j.errores.length} con errores.`;
+        if(j.zonas_no_registradas&&j.zonas_no_registradas.length)
+          t+=` Zonas no registradas: ${j.zonas_no_registradas.join(', ')}.`;
+        msg.className='msg '+(j.errores&&j.errores.length?'warn':'ok');
+        msg.textContent=t;
+        refreshDB();
+      }catch(e){msg.className='msg err';msg.textContent=e.message}
+    })();
+    $('dbImpFile').value='';
+  });
   $('horizonte').addEventListener('change',refreshAlertas);
   $('aCedula').addEventListener('input',e=>{e.target.value=fmtCedula(e.target.value)});
   $('aNombre').addEventListener('input',e=>{e.target.value=e.target.value.toUpperCase()});
   $('aAdd').addEventListener('click',addSeguimiento);
-  $('dbImportBtn').addEventListener('click',()=>$('impFile').click());
-  $('impFile').addEventListener('change',e=>{const f=e.target.files[0];if(!f)return;
-    subirImportar(f,f.name);e.target.value=''});
+  $('impSend').addEventListener('click',importarArchivo);
+  $('impPasteSend').addEventListener('click',()=>{
+    const t=$('impPaste').value;if(!t.trim()){imsg('Pega las filas en el cuadro de texto primero.','err');return}
+    subirImportar(new Blob([t],{type:'text/plain'}),'pegado.csv');$('impPaste').value=''});
   $('impExport').addEventListener('click',exportarSeguimiento);
   document.addEventListener('visibilitychange',()=>{if(!document.hidden&&$('viewAlert')&&!$('viewAlert').hidden)refreshAlertas()});
   refresh();
