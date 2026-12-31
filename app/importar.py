@@ -171,7 +171,7 @@ def _convertir(filas: list[list]) -> tuple[list[SeguimientoIn], list[dict]]:
             fila_ok = SeguimientoIn.model_validate({
                 "cedula":             _texto(_get(fila, mapa, "cedula")),
                 "nombre":             _texto(_get(fila, mapa, "nombre")),
-                "zona":               _texto(_get(fila, mapa, "zona")),
+                "zona":               _normalizar_zona(_texto(_get(fila, mapa, "zona"))),
                 "vence":              vence,
                 "preaviso_entregado": _si_no(_get(fila, mapa, "preaviso")),
                 "cargo":              _texto(_get(fila, mapa, "cargo")),

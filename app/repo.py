@@ -104,6 +104,7 @@ class PgRepo:
     def guardar_seguimiento(self, cedula: str, nombre: str, zona: str, vence: date,
                             preaviso_entregado: bool, cargo: str = "",
                             nro_contrato=None, ingreso=None) -> dict:
+        zona = self._normalizar_zona(zona)
         with self.pool.connection() as conn:
             return conn.execute(
                 """
@@ -606,8 +607,12 @@ class MemoryRepo:
 
     def guardar_seguimiento(self, cedula, nombre, zona, vence, preaviso_entregado,
                             cargo="", nro_contrato=None, ingreso=None):
+        import unicodedata
+        def _norm(s):
+            s = unicodedata.normalize("NFKD", (s or "").strip())
+            return "".join(c for c in s if not unicodedata.combining(c)).upper()
         with self._lock:
-            self._seg[cedula] = dict(cedula=cedula, nombre=nombre, zona=zona, vence=vence,
+            self._seg[cedula] = dict(cedula=cedula, nombre=nombre, zona=_norm(zona), vence=vence,
                                      preaviso_entregado=preaviso_entregado,
                                      cargo=cargo, nro_contrato=nro_contrato, ingreso=ingreso)
             return dict(self._seg[cedula])
