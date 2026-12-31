@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Prórrogas de contrato</title>
+<script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600&display=swap">
 <style>
 /* Layout: formulario a la izquierda, fechas y descargas a la derecha; una columna en móvil */
@@ -292,7 +293,6 @@ td input{padding:6px 8px}
         <div class="actions">
           <button class="btn sm" id="addCliente" type="button">Agregar cliente</button>
           <button class="btn sm" id="importCliente" type="button">Importar desde Excel</button>
-          <input id="clienteFile" type="file" accept=".xlsx,.xls,.csv" style="display:none">
         </div>
         <div class="msg" id="clienteMsg"></div>
       </details>
@@ -1197,49 +1197,50 @@ async function leerExcelClientes(file){
     const reader=new FileReader();
     reader.onload=e=>{
       try{
-        const text=e.target.result;
-        const lines=text.split(/\r?\n/).filter(l=>l.trim());
-        if(!lines.length){resolve([]);return;}
-        // Detectar delimitador
-        const primera=lines[0];
-        const delim=primera.includes('\t')?'\t':primera.includes(';')?';':',';
-        const rows=lines.map(l=>l.split(delim).map(c=>c.trim().replace(/^"|"$/g,'')));
-        // Buscar encabezado
+        const wb=XLSX.read(e.target.result,{type:'array'});
+        const ws=wb.Sheets[wb.SheetNames[0]];
+        const rows=XLSX.utils.sheet_to_json(ws,{header:1,defval:''});
+        if(!rows.length){resolve([]);return;}
+
+        function norm(t){return String(t||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]+/g,' ').trim();}
+
         const ALIAS={
           nombre_corto:['empresa contratante','empresa','cliente','nombre corto','nombre'],
-          nro_contrato:['n de contrato','nro contrato','no contrato','numero contrato','n contrato','n° de contrato','n° contrato','contrato'],
-          direccion:['ubicacion','ubicación','direccion','dirección','lugar'],
+          nro_contrato:['no de contrato','n de contrato','nro contrato','no contrato','numero contrato','n contrato','n contrato comercial'],
+          direccion:['ubicacion geografica del proyecto','ubicacion','direccion','lugar'],
         };
-        function normalizar(t){return t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9 ]/g,' ').replace(/\s+/g,' ').trim();}
+
+        // Buscar fila de encabezado
         let mapa=null,headerIdx=-1;
-        for(let i=0;i<Math.min(rows.length,5);i++){
+        for(let i=0;i<Math.min(rows.length,10);i++){
           const m={};
           rows[i].forEach((h,idx)=>{
-            const n=normalizar(h);
+            const n=norm(h);
             for(const[campo,aliases] of Object.entries(ALIAS)){
-              if(aliases.includes(n)&&!(campo in m))m[campo]=idx;
+              if(aliases.some(a=>n.includes(a))&&!(campo in m))m[campo]=idx;
             }
           });
           if('nombre_corto' in m){mapa=m;headerIdx=i;break;}
         }
         if(!mapa){reject(new Error('No se encontró columna "Empresa contratante"'));return;}
+
         const result=[];
         for(let i=headerIdx+1;i<rows.length;i++){
           const r=rows[i];
-          const nombre=(r[mapa.nombre_corto]||'').trim().toUpperCase();
+          const nombre=String(r[mapa.nombre_corto]||'').trim().toUpperCase();
           if(!nombre)continue;
           result.push({
             nombre_corto:nombre,
             nombre_completo:nombre,
-            nro_contrato:mapa.nro_contrato!=null?(r[mapa.nro_contrato]||'').trim():'',
-            direccion:mapa.direccion!=null?(r[mapa.direccion]||'').trim():'',
+            nro_contrato:mapa.nro_contrato!=null?String(r[mapa.nro_contrato]||'').trim():'',
+            direccion:mapa.direccion!=null?String(r[mapa.direccion]||'').trim():'',
           });
         }
         resolve(result);
       }catch(ex){reject(ex);}
     };
     reader.onerror=()=>reject(new Error('No se pudo leer el archivo'));
-    reader.readAsText(file,'utf-8');
+    reader.readAsArrayBuffer(file);
   });
 }
 async function guardarClientes(){
@@ -1416,23 +1417,25 @@ async function init(){
     renderClienteTable();
     const r=$('clienteRows').lastElementChild;if(r)r.querySelector('input').focus();
   });
-  $('importCliente').addEventListener('click',()=>$('clienteFile').click());
-  $('clienteFile').addEventListener('change',async e=>{
-    const f=e.target.files[0];if(!f)return;
-    cmsg('Leyendo archivo…');
-    try{
-      const rows=await leerExcelClientes(f);
-      if(!rows.length){cmsg('No se encontraron filas válidas.','err');return;}
-      // Agregar sin duplicar por nombre_corto
-      rows.forEach(r=>{
-        const existe=clientes.find(c=>c.nombre_corto.toLowerCase()===r.nombre_corto.toLowerCase());
-        if(!existe)clientes.push(r);
-        else Object.assign(existe,r);
-      });
-      await guardarClientes();
-      cmsg(`${rows.length} cliente(s) importados.`,'ok');
-    }catch(ex){cmsg('Error: '+ex.message,'err')}
-    e.target.value='';
+  $('importCliente').addEventListener('click',()=>{
+    const inp=document.createElement('input');
+    inp.type='file';inp.accept='.xlsx,.xls,.csv,.txt';
+    inp.addEventListener('change',async e=>{
+      const f=e.target.files[0];if(!f)return;
+      cmsg('Leyendo archivo…');
+      try{
+        const rows=await leerExcelClientes(f);
+        if(!rows.length){cmsg('No se encontraron filas válidas.','err');return;}
+        rows.forEach(r=>{
+          const existe=clientes.find(c=>c.nombre_corto.toLowerCase()===r.nombre_corto.toLowerCase());
+          if(!existe)clientes.push(r);
+          else Object.assign(existe,r);
+        });
+        await guardarClientes();
+        cmsg(`${rows.length} cliente(s) importados.`,'ok');
+      }catch(ex){cmsg('Error: '+ex.message,'err')}
+    });
+    inp.click();
   });
   $('cLimpiar').addEventListener('click',()=>{
     ['cNombre','cCedula','cCargo','cDireccion','cCorreo','cNacimiento','cNroContrato','cVence','cInicio','cNuevoVenc','cPreaviso','cLugarNacimiento'].forEach(id=>$(id).value='');
